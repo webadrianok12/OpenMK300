@@ -353,13 +353,6 @@ function createSlotCard(slot: SlotState, index: number, inParallel: boolean): HT
   wrapper.style.setProperty('--pedal-accent', def.accent);
   wrapper.innerHTML = renderPedalSvg(slot, index, inParallel);
 
-  if (slot.bypassed) {
-    const bypassBadge = document.createElement('span');
-    bypassBadge.className = 'pedal-bypass-tag';
-    bypassBadge.textContent = 'BYPASS';
-    wrapper.append(bypassBadge);
-  }
-
   // Transparent hit target over the unit's bypass control (power switch for Amp, LED for Cab, footswitch for pedals)
   const stompHit = document.createElement('button');
   stompHit.type = 'button';

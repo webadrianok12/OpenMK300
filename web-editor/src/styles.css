@@ -244,8 +244,8 @@ input {
   z-index: 1;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 10px 14px;
+  gap: 18px;
+  padding: 14px 16px;
   background: rgba(10, 14, 20, 0.85);
   border: 1px solid rgba(56, 189, 248, 0.22);
   border-radius: 14px;
@@ -256,7 +256,7 @@ input {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
 }
 
 .lane-tag {
@@ -326,8 +326,8 @@ input {
 }
 
 .pedal-wrapper.bypassed {
-  opacity: 0.48;
-  filter: saturate(0.25);
+  opacity: 0.44;
+  filter: saturate(0.28);
 }
 
 .pedal-wrapper.drag-over {
@@ -338,22 +338,6 @@ input {
 .pedal-svg {
   display: block;
   filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.6));
-}
-
-.pedal-bypass-tag {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  padding: 1px 5px;
-  border-radius: 4px;
-  background: rgba(15, 23, 42, 0.9);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  font-family: var(--font-mono);
-  font-size: 7px;
-  font-weight: 700;
-  color: var(--text-secondary);
-  letter-spacing: 0.05em;
-  pointer-events: none;
 }
 
 .pedal-stomp-hit {
