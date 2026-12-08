@@ -4,10 +4,16 @@
 
 ## Estado Atual
 - **Fase ativa:** Fase 2 — Motor DSP Livre em C99 `pi32v2`-ready
-- **Última demanda concluída:** `DSP-05`
-- **Bloqueios abertos:** Portão `[HITL]` `DSP-05` — aguardando audição humana dos 3 arquivos OC-5 (`out/octaver_a1.wav`, `out/octaver_up_a1.wav`, `out/octaver_oc5_full.wav`; `fixtures/bass_real.wav` ausente); portão `[HITL]` `HW-02` também adiado aguardando fotos da PCB
+- **Última demanda concluída:** `DSP-06`
+- **Bloqueios abertos:** Portão `[HITL]` `DSP-06` — aguardando audição humana de `out/pitch_a1.wav`, `out/pitch_drop2.wav` e `out/pitch_fifth.wav`; portão `[HITL]` `HW-02` também adiado aguardando fotos da PCB
 
 ## Log de Iterações
+### [2026-12-08] `DSP-06` — Iteração 1/6
+- **Hipótese / Ação:** Criados `core-dsp/include/dsp_pitch.h` e `core-dsp/src/dsp_pitch.c` (`PitchShifter` `-12` a `+12` semitons, ajuste fino em `cents`, `mix` e `tone_hz` LPF 2ª ordem em `f32` puro com detector YIN 8x decimado + refinamento full-rate, WSOLA síncrono ao pitch com janela Hann e interpolação cúbica Hermite 4 pontos), integrados em `DspChain` e `pc-harness` (`--preset pitch`, `pitch_drop2`, `pitch_fifth`), com testes unitários (`-2`, `+7`, `+12` semitons e `NaN/Inf`).
+- **Comando de verificação:** `./scripts/verify.sh DSP-06` + renders `pitch_drop2` e `pitch_fifth`
+- **Resultado:** PASS (`exit 0`; `pi32v2` cross-compile + `nm`: OK 5 objetos, 0 símbolos proibidos/indefinidos; unit tests PASS; `verify_dsp.py pitch_up` em `out/pitch_a1.wav`: `peak=0.5302`, `rms_dry=0.19775`, `rms_wet=0.19161`, `f0_dry_hz=55.05`, `f0_wet_hz=110.09`, `f0_ratio=2.0`; `pitch_drop2`: `f0_wet_hz=49.03`, `f0_ratio=0.891`, `peak=0.529`; `pitch_fifth`: `peak=0.5107`, `rms_wet=0.13746`; bench 10s: `49 ms` [`verify.sh`] / `46 ms` [`pitch_drop2`] < `200 ms`).
+- **Próximo passo:** **PARAR no portão `[HITL]` (`DSP-06`)** para audição humana dos arquivos em `out/`.
+
 ### [2026-12-08] `DSP-05` — Iteração 2/6 (Evolução OC-5)
 - **Hipótese / Ação:** Evoluído `core-dsp/include/dsp_octaver.h` e `core-dsp/src/dsp_octaver.c` para oitavador estilo Boss OC-5 (`dsp_octaver_params_t` com `dry_level`, `sub1_level`, `sub2_level`, `oct_up_level`, `mode=VINTAGE|CLEAN`, `tone_hz`) usando detector YIN 8x decimado + refinamento full-rate (38–400 Hz), motor WSOLA síncrono ao pitch com janela Hann e interpolação cúbica Hermite 4 pontos em `Oct +1` (com LPF `tone_hz=5500 Hz`) e `Sub -1` (`CLEAN`), e modo `VINTAGE` com LPF de 4ª ordem rastreado (`2.2*f_sub` em 90–380 Hz via `dsp_biquad_update_lpf`) e envelope suavizado (5 ms / 70 ms). Atualizados `pc-harness` e `test_core_dsp.c`.
 - **Comando de verificação:** `./scripts/verify.sh DSP-05` + renders `octaver_up`, `octaver_oc5` e `octaver_up_solo`

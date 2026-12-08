@@ -400,6 +400,91 @@ static void test_sub_octaver(void) {
     }
 }
 
+static void test_pitch_shifter(void) {
+    DspPitchShifter sh;
+    dsp_pitch_params_t p;
+    static float dry_all[48000];
+    static float out_all[48000];
+    uint32_t i;
+    float f0_meas;
+    float peak;
+
+    render_harmonic_tone(dry_all, 48000u, 55.0f, 0.5f);
+
+    /* 1. Drop -2 semitones on 55 Hz (A1) -> ~49.00 Hz */
+    dsp_pitch_default_params(&p);
+    p.semitones = -2;
+    p.cents = 0.0f;
+    p.mix = 1.0f;
+    p.tone_hz = 5500.0f;
+    dsp_pitch_init(&sh, &p);
+    memcpy(out_all, dry_all, sizeof(out_all));
+    for (i = 0u; i < 48000u; i += DSP_BLOCK_SIZE) {
+        dsp_pitch_process(&sh, out_all + i, DSP_BLOCK_SIZE);
+    }
+    peak = 0.0f;
+    for (i = 0u; i < 48000u; ++i) {
+        CHECK(isfinite(out_all[i]), "pitch -2 finite");
+        if (fabsf(out_all[i]) > peak) {
+            peak = fabsf(out_all[i]);
+        }
+    }
+    f0_meas = estimate_autocorr_hz(out_all, 24000u, 48000u, 25.0f, 200.0f);
+    CHECK(f0_meas >= 46.5f && f0_meas <= 51.5f, "pitch -2 A1 near 49.0 Hz");
+    CHECK(peak <= 0.99f, "pitch -2 peak <= 0.99");
+
+    /* 2. +7 semitones (5th) on 55 Hz -> ~82.41 Hz */
+    p.semitones = 7;
+    p.mix = 1.0f;
+    dsp_pitch_init(&sh, &p);
+    memcpy(out_all, dry_all, sizeof(out_all));
+    for (i = 0u; i < 48000u; i += DSP_BLOCK_SIZE) {
+        dsp_pitch_process(&sh, out_all + i, DSP_BLOCK_SIZE);
+    }
+    f0_meas = estimate_autocorr_hz(out_all, 24000u, 48000u, 30.0f, 250.0f);
+    CHECK(f0_meas >= 78.5f && f0_meas <= 86.5f, "pitch +7 A1 near 82.4 Hz");
+
+    /* 3. +12 semitones (+1 octave) on 55 Hz -> ~110.0 Hz */
+    p.semitones = 12;
+    p.mix = 1.0f;
+    dsp_pitch_init(&sh, &p);
+    memcpy(out_all, dry_all, sizeof(out_all));
+    for (i = 0u; i < 48000u; i += DSP_BLOCK_SIZE) {
+        dsp_pitch_process(&sh, out_all + i, DSP_BLOCK_SIZE);
+    }
+    peak = 0.0f;
+    for (i = 0u; i < 48000u; ++i) {
+        CHECK(isfinite(out_all[i]), "pitch +12 finite");
+        if (fabsf(out_all[i]) > peak) {
+            peak = fabsf(out_all[i]);
+        }
+    }
+    f0_meas = estimate_autocorr_hz(out_all, 24000u, 48000u, 30.0f, 300.0f);
+    CHECK(f0_meas >= 105.0f && f0_meas <= 115.0f, "pitch +12 A1 near 110.0 Hz");
+    CHECK(peak <= 0.99f, "pitch +12 peak <= 0.99");
+
+    /* 4. NaN/Inf safety */
+    {
+        union {
+            uint32_t u;
+            float f;
+        } nan_v, inf_v;
+        float buf[DSP_BLOCK_SIZE];
+        nan_v.u = 0x7FC00000u;
+        inf_v.u = 0x7F800000u;
+        p.semitones = -2;
+        p.mix = 0.5f;
+        dsp_pitch_init(&sh, &p);
+        for (i = 0u; i < DSP_BLOCK_SIZE; ++i) {
+            buf[i] = (i & 1u) ? nan_v.f : inf_v.f;
+        }
+        dsp_pitch_process(&sh, buf, DSP_BLOCK_SIZE);
+        for (i = 0u; i < DSP_BLOCK_SIZE; ++i) {
+            CHECK(isfinite(buf[i]), "pitch sanitizes NaN/Inf input");
+        }
+    }
+}
+
 int main(void) {
     test_dsp_math();
     test_passthrough();
@@ -407,6 +492,7 @@ int main(void) {
     test_noise_gate();
     test_compressor();
     test_sub_octaver();
+    test_pitch_shifter();
     if (g_failures > 0) {
         fprintf(stderr, "Tests failed: %d\n", g_failures);
         return 1;

@@ -97,6 +97,39 @@ static int configure_preset(DspChain *chain, const char *preset) {
         dsp_octaver_init(&chain->slots[0].params.octaver, &p);
         return 0;
     }
+    if (strcmp(preset, "pitch") == 0) {
+        dsp_pitch_params_t p;
+        dsp_pitch_default_params(&p);
+        p.semitones = 12;
+        p.cents = 0.0f;
+        p.mix = 1.0f;
+        p.tone_hz = 5500.0f;
+        chain->slots[0].type = DSP_SLOT_PITCH_SHIFTER;
+        dsp_pitch_init(&chain->slots[0].params.pitch, &p);
+        return 0;
+    }
+    if (strcmp(preset, "pitch_drop2") == 0) {
+        dsp_pitch_params_t p;
+        dsp_pitch_default_params(&p);
+        p.semitones = -2;
+        p.cents = 0.0f;
+        p.mix = 1.0f;
+        p.tone_hz = 5500.0f;
+        chain->slots[0].type = DSP_SLOT_PITCH_SHIFTER;
+        dsp_pitch_init(&chain->slots[0].params.pitch, &p);
+        return 0;
+    }
+    if (strcmp(preset, "pitch_fifth") == 0) {
+        dsp_pitch_params_t p;
+        dsp_pitch_default_params(&p);
+        p.semitones = 7;
+        p.cents = 0.0f;
+        p.mix = 0.5f;
+        p.tone_hz = 5500.0f;
+        chain->slots[0].type = DSP_SLOT_PITCH_SHIFTER;
+        dsp_pitch_init(&chain->slots[0].params.pitch, &p);
+        return 0;
+    }
     return -1;
 }
 
