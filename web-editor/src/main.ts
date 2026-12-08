@@ -292,58 +292,42 @@ function formatParamValue(val: number, unit: string): string {
   return unit ? `${rounded} ${unit}` : rounded;
 }
 
-function createSlotCard(slot: SlotState, index: number, inParallel: boolean): HTMLElement {
+function createMiniKnobs(slot: SlotState): HTMLElement {
+  const row = document.createElement('div');
+  row.className = 'pedal-knobs';
   const def = BLOCK_DEFINITIONS[slot.type];
-  const card = document.createElement('div');
-  card.className = 'slot-card';
-  if (index === state.selectedSlotIndex) card.classList.add('selected');
-  if (slot.bypassed) card.classList.add('bypassed');
-  if (slot.type === 'empty') card.classList.add('empty');
-  card.style.setProperty('--slot-accent', def.accent);
-  card.draggable = true;
-  card.dataset.index = String(index);
+  const rangeParams = def.params.filter((p) => p.kind === 'range').slice(0, 3);
+  const count = Math.max(2, rangeParams.length);
 
-  const top = document.createElement('div');
-  top.className = 'slot-top';
+  for (let i = 0; i < count; i++) {
+    const knob = document.createElement('div');
+    knob.className = 'mini-knob';
+    const needle = document.createElement('div');
+    needle.className = 'mini-knob-needle';
 
-  const num = document.createElement('span');
-  num.className = 'slot-num';
-  num.textContent = String(index + 1).padStart(2, '0');
-
-  const led = document.createElement('button');
-  led.type = 'button';
-  led.className = 'slot-led';
-  led.title = slot.bypassed ? 'Enable block' : 'Bypass block';
-  led.setAttribute('aria-label', `Toggle bypass for slot ${index + 1} ${def.shortName}`);
-  led.addEventListener('click', (e) => {
-    e.stopPropagation();
-    toggleBypass(index);
-  });
-
-  top.append(num, led);
-
-  const name = document.createElement('div');
-  name.className = 'slot-name';
-  name.textContent = slot.type === 'empty' ? '+ Add' : def.shortName;
-
-  const sub = document.createElement('div');
-  sub.className = 'slot-sub';
-  if (slot.type === 'empty') {
-    sub.textContent = 'Empty';
-  } else if (inParallel) {
-    sub.textContent = `Path ${slot.lane}`;
-  } else {
-    sub.textContent = slot.bypassed ? 'Bypassed' : 'Active';
+    const p = rangeParams[i];
+    if (p) {
+      const val = slot.params[p.key] ?? p.defaultValue;
+      const norm = (val - p.min) / Math.max(1e-6, p.max - p.min);
+      const deg = -135 + Math.max(0, Math.min(1, norm)) * 270;
+      needle.style.transform = `rotate(${deg.toFixed(1)}deg)`;
+    }
+    knob.append(needle);
+    row.append(knob);
   }
+  return row;
+}
 
-  card.append(top, name, sub);
+function attachDragHandlers(el: HTMLElement, index: number): void {
+  el.draggable = true;
+  el.dataset.index = String(index);
 
-  card.addEventListener('click', () => {
+  el.addEventListener('click', () => {
     state.selectedSlotIndex = index;
     render();
   });
 
-  card.addEventListener('dragstart', (e) => {
+  el.addEventListener('dragstart', (e) => {
     state.dragFromIndex = index;
     if (e.dataTransfer) {
       e.dataTransfer.effectAllowed = 'move';
@@ -351,38 +335,110 @@ function createSlotCard(slot: SlotState, index: number, inParallel: boolean): HT
     }
   });
 
-  card.addEventListener('dragover', (e) => {
+  el.addEventListener('dragover', (e) => {
     e.preventDefault();
-    card.classList.add('drag-over');
+    el.classList.add('drag-over');
   });
 
-  card.addEventListener('dragleave', () => {
-    card.classList.remove('drag-over');
+  el.addEventListener('dragleave', () => {
+    el.classList.remove('drag-over');
   });
 
-  card.addEventListener('drop', (e) => {
+  el.addEventListener('drop', (e) => {
     e.preventDefault();
-    card.classList.remove('drag-over');
+    el.classList.remove('drag-over');
     if (state.dragFromIndex !== null && state.dragFromIndex !== index) {
       moveSlot(state.dragFromIndex, index);
     }
     state.dragFromIndex = null;
   });
+}
 
-  return card;
+function createSlotCard(slot: SlotState, index: number, inParallel: boolean): HTMLElement {
+  const def = BLOCK_DEFINITIONS[slot.type];
+
+  if (slot.type === 'empty') {
+    const pad = document.createElement('button');
+    pad.type = 'button';
+    pad.className = `empty-pad ${index === state.selectedSlotIndex ? 'selected' : ''}`;
+    pad.title = `Slot ${index + 1} (Empty)`;
+    pad.textContent = '+';
+    attachDragHandlers(pad, index);
+    return pad;
+  }
+
+  if (slot.type === 'split' || slot.type === 'merge') {
+    const puck = document.createElement('div');
+    puck.className = `routing-puck ${index === state.selectedSlotIndex ? 'selected' : ''}`;
+    const lbl = document.createElement('span');
+    lbl.className = 'routing-puck-label';
+    lbl.textContent = slot.type === 'split' ? 'SPLIT' : 'MERGE';
+    const sub = document.createElement('span');
+    sub.className = 'pedal-slot-idx';
+    sub.textContent = 'A / B';
+    puck.append(lbl, sub);
+    attachDragHandlers(puck, index);
+    return puck;
+  }
+
+  const pedal = document.createElement('div');
+  pedal.className = `pedal-unit cat-${def.category}`;
+  if (index === state.selectedSlotIndex) pedal.classList.add('selected');
+  if (slot.bypassed) pedal.classList.add('bypassed');
+
+  const knobs = createMiniKnobs(slot);
+
+  const center = document.createElement('div');
+  center.className = 'pedal-center';
+  const name = document.createElement('div');
+  name.className = 'pedal-name';
+  name.textContent = def.shortName;
+  const idxEl = document.createElement('div');
+  idxEl.className = 'pedal-slot-idx';
+  idxEl.textContent = inParallel
+    ? `${String(index + 1).padStart(2, '0')} · ${slot.lane}`
+    : String(index + 1).padStart(2, '0');
+  center.append(name, idxEl);
+
+  const footswitch = document.createElement('div');
+  footswitch.className = 'pedal-footswitch';
+
+  const led = document.createElement('button');
+  led.type = 'button';
+  led.className = 'pedal-led';
+  led.setAttribute('aria-label', `Toggle bypass for ${def.shortName}`);
+  led.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleBypass(index);
+  });
+
+  const stomp = document.createElement('button');
+  stomp.type = 'button';
+  stomp.className = 'pedal-stomp-cap';
+  stomp.title = slot.bypassed ? 'Engage pedal' : 'Bypass pedal';
+  stomp.setAttribute('aria-label', `Footswitch ${def.shortName}`);
+  stomp.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleBypass(index);
+  });
+
+  footswitch.append(led, stomp);
+  pedal.append(knobs, center, footswitch);
+  attachDragHandlers(pedal, index);
+  return pedal;
 }
 
 function renderChainSection(): HTMLElement {
   const panel = document.createElement('section');
-  panel.className = 'chain-panel';
+  panel.className = 'chain-stage';
 
   const validation = validateChain(state.slots);
 
   const header = document.createElement('div');
-  header.className = 'panel-header';
+  header.className = 'stage-toolbar';
 
   const title = document.createElement('span');
-  title.className = 'panel-title';
+  title.className = 'stage-label';
   title.textContent = 'Signal Chain · 16 Slots';
 
   const meta = document.createElement('div');
@@ -479,13 +535,13 @@ function renderChainSection(): HTMLElement {
 
 function renderTone3000Card(kind: 'nam' | 'ir'): HTMLElement {
   const card = document.createElement('div');
-  card.className = 'context-card';
+  card.className = 'context-strip';
 
   const row = document.createElement('div');
   row.className = 'context-row';
 
   const title = document.createElement('span');
-  title.className = 'panel-title';
+  title.className = 'stage-label';
   title.textContent =
     kind === 'nam'
       ? 'Tone3000 NAM Loader (Lite / Feather / Nano · <= 16,384 weights)'
@@ -604,7 +660,7 @@ function renderTone3000Card(kind: 'nam' | 'ir'): HTMLElement {
 
 function renderTunerCard(slot: SlotState): HTMLElement {
   const card = document.createElement('div');
-  card.className = 'context-card';
+  card.className = 'context-strip';
   const a4 = slot.params.a4_hz ?? 440;
   const muted = (slot.params.mute_when_active ?? 1) >= 0.5;
 
@@ -622,7 +678,7 @@ function renderTunerCard(slot: SlotState): HTMLElement {
 
 function renderInspector(): HTMLElement {
   const panel = document.createElement('section');
-  panel.className = 'inspector-panel';
+  panel.className = 'inspector-dock';
 
   const slotIndex = state.selectedSlotIndex;
   const slot = state.slots[slotIndex];
@@ -637,24 +693,17 @@ function renderInspector(): HTMLElement {
   const titleGroup = document.createElement('div');
   titleGroup.className = 'inspector-title-group';
 
-  const accentBar = document.createElement('div');
-  accentBar.className = 'inspector-accent-bar';
-  accentBar.style.background = def.accent;
+  const dot = document.createElement('div');
+  dot.className = 'inspector-dot';
+  dot.style.background = def.accent;
 
   const titleWrap = document.createElement('div');
   const h2 = document.createElement('h2');
   h2.className = 'inspector-title';
   h2.textContent = `Slot ${String(slotIndex + 1).padStart(2, '0')} · ${def.fullName}`;
 
-  const sub = document.createElement('div');
-  sub.className = 'inspector-subtitle';
-  sub.textContent =
-    slot.type === 'empty'
-      ? 'Select a DSP block to insert into this slot'
-      : `Category: ${def.category.toUpperCase()} · Live SysEx PARAM_SET_LIVE`;
-
-  titleWrap.append(h2, sub);
-  titleGroup.append(accentBar, titleWrap);
+  titleWrap.append(h2);
+  titleGroup.append(dot, titleWrap);
 
   const controls = document.createElement('div');
   controls.className = 'inspector-controls';
