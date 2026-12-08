@@ -51,9 +51,55 @@ static void test_passthrough(void) {
     }
 }
 
+static void test_chain_16_and_split_ab(void) {
+    DspChain chain;
+    float buf[DSP_BLOCK_SIZE];
+    float orig[DSP_BLOCK_SIZE];
+    uint32_t i;
+
+    /* 16 serial gain slots: (1.05)^16 ~= 2.1828746, then test split A/B unity */
+    dsp_chain_init(&chain);
+    for (i = 0; i < DSP_MAX_SLOTS; ++i) {
+        chain.slots[i].type = DSP_SLOT_GAIN_EQ;
+        dsp_gain_eq_init(&chain.slots[i].params.gain_eq, 1.02f, false, 1000.0f);
+    }
+    for (i = 0; i < DSP_BLOCK_SIZE; ++i) {
+        buf[i] = 0.25f * dsp_sinf(DSP_TWO_PI * 55.0f * ((float)i / DSP_SAMPLE_RATE));
+        orig[i] = buf[i];
+    }
+    dsp_chain_process(&chain, buf, DSP_BLOCK_SIZE);
+    CHECK(fabsf(buf[16] - orig[16] * powf(1.02f, 16.0f)) < 1e-5f, "16 serial slots gain");
+
+    /* Parallel A/B identical branches -> unity */
+    dsp_chain_init(&chain);
+    chain.slots[0].type = DSP_SLOT_SPLIT;
+    chain.slots[1].type = DSP_SLOT_GAIN_EQ;
+    dsp_gain_eq_init(&chain.slots[1].params.gain_eq, 1.0f, false, 1000.0f);
+    chain.slots[2].type = DSP_SLOT_BRANCH_B;
+    chain.slots[3].type = DSP_SLOT_GAIN_EQ;
+    dsp_gain_eq_init(&chain.slots[3].params.gain_eq, 1.0f, false, 1000.0f);
+    chain.slots[4].type = DSP_SLOT_MERGE;
+    chain.slots[4].params.merge.mix_b = 0.5f;
+    chain.slots[4].params.merge.invert_phase_b = 0u;
+    memcpy(buf, orig, sizeof(buf));
+    dsp_chain_process(&chain, buf, DSP_BLOCK_SIZE);
+    for (i = 0; i < DSP_BLOCK_SIZE; ++i) {
+        CHECK(fabsf(buf[i] - orig[i]) < 1e-6f, "parallel A/B unity sum");
+    }
+
+    /* Phase cancellation: invert_phase_b = 1 with mix_b = 0.5 */
+    chain.slots[4].params.merge.invert_phase_b = 1u;
+    memcpy(buf, orig, sizeof(buf));
+    dsp_chain_process(&chain, buf, DSP_BLOCK_SIZE);
+    for (i = 0; i < DSP_BLOCK_SIZE; ++i) {
+        CHECK(fabsf(buf[i]) < 1e-6f, "parallel A/B phase cancellation");
+    }
+}
+
 int main(void) {
     test_dsp_math();
     test_passthrough();
+    test_chain_16_and_split_ab();
     if (g_failures > 0) {
         fprintf(stderr, "Tests failed: %d\n", g_failures);
         return 1;

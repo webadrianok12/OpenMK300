@@ -10,6 +10,18 @@ static int configure_preset(DspChain *chain, const char *preset) {
     if (strcmp(preset, "passthrough") == 0) {
         return 0;
     }
+    if (strcmp(preset, "chain_test") == 0) {
+        chain->slots[0].type = DSP_SLOT_SPLIT;
+        chain->slots[1].type = DSP_SLOT_GAIN_EQ;
+        dsp_gain_eq_init(&chain->slots[1].params.gain_eq, 1.0f, false, 1000.0f);
+        chain->slots[2].type = DSP_SLOT_BRANCH_B;
+        chain->slots[3].type = DSP_SLOT_GAIN_EQ;
+        dsp_gain_eq_init(&chain->slots[3].params.gain_eq, 0.9f, true, 400.0f);
+        chain->slots[4].type = DSP_SLOT_MERGE;
+        chain->slots[4].params.merge.mix_b = 0.5f;
+        chain->slots[4].params.merge.invert_phase_b = 0u;
+        return 0;
+    }
     return -1;
 }
 

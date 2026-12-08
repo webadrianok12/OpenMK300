@@ -6,18 +6,44 @@
 
 typedef enum {
     DSP_SLOT_EMPTY = 0,
-    DSP_SLOT_PASSTHROUGH = 1
+    DSP_SLOT_GAIN_EQ,
+    DSP_SLOT_NOISE_GATE,
+    DSP_SLOT_COMPRESSOR,
+    DSP_SLOT_SUB_OCTAVER,
+    DSP_SLOT_PITCH_SHIFTER,
+    DSP_SLOT_BASS_SYNTH,
+    DSP_SLOT_SPLIT,
+    DSP_SLOT_BRANCH_B,
+    DSP_SLOT_MERGE
 } DspSlotType;
+
+typedef struct {
+    float gain_lin;
+    bool enable_eq;
+    DspBiquad eq;
+} DspGainEq;
+
+typedef struct {
+    float mix_b;
+    uint8_t invert_phase_b;
+} DspMergeParams;
 
 typedef struct {
     DspSlotType type;
     bool bypassed;
+    union {
+        DspGainEq gain_eq;
+        DspMergeParams merge;
+    } params;
 } DspSlot;
 
 typedef struct {
     DspSlot slots[DSP_MAX_SLOTS];
+    float split_in[DSP_BLOCK_SIZE];
+    float branch_a[DSP_BLOCK_SIZE];
 } DspChain;
 
+void dsp_gain_eq_init(DspGainEq *ge, float gain_lin, bool enable_eq, float lpf_hz);
 void dsp_chain_init(DspChain *chain);
 void dsp_chain_reset(DspChain *chain);
 void dsp_chain_process(DspChain *chain, float *buf, uint32_t num_samples);

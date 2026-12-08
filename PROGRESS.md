@@ -4,10 +4,16 @@
 
 ## Estado Atual
 - **Fase ativa:** Fase 2 — Motor DSP Livre em C99 `pi32v2`-ready
-- **Última demanda concluída:** `DSP-01`
+- **Última demanda concluída:** `DSP-02`
 - **Bloqueios abertos:** Portão `[HITL]` `HW-02` adiado temporariamente; loop DSP em curso até `[HITL]` `DSP-05`
 
 ## Log de Iterações
+### [2026-12-08] `DSP-02` — Iteração 1/6
+- **Hipótese / Ação:** Motor de cadeia livre de 16 slots (`DSP_SLOT_GAIN_EQ`, `SPLIT`, `BRANCH_B`, `MERGE` com `mix_b` e `invert_phase_b`) em `dsp_chain.h`/`.c`, preset `chain_test` no `pc-harness` e testes unitários de soma/cancelamento A/B.
+- **Comando de verificação:** `./scripts/verify.sh DSP-02`
+- **Resultado:** PASS (`exit 0`; `pi32v2` cross-compile + `nm`: OK 1 objeto; unit tests PASS; `verify_dsp.py chain`: `peak=0.5453`, `rms_dry=0.19226`, `rms_wet=0.18142`, `latency_ms=0.27`).
+- **Próximo passo:** Iniciar `DSP-03` (bloco `NoiseGate`).
+
 ### [2026-12-08] `DSP-01` — Iteração 1/6
 - **Hipótese / Ação:** Bootstrap do workspace C99 freestanding: `core-dsp/include/{dsp_types.h,dsp_math.h,dsp_chain.h}`, `core-dsp/src/dsp_chain.c`, `core-dsp/tests/test_core_dsp.c` e `pc-harness/src/{wav_io.h,wav_io.c,main.c}` (passthrough + CLI `render`/`bench`). Corrigida precisão de `dsp_sinf` com termo `x^9`.
 - **Comando de verificação:** `./scripts/verify.sh DSP-01`

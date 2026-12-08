@@ -11,7 +11,7 @@ Legenda: `[ ]` Pendente | `[~]` Em andamento | `[x]` Concluída | `[!]` Bloquead
 
 ## Fase 2 — Motor DSP Livre em C99 `pi32v2`-ready no PC (Trilha A)
 - [x] `DSP-01` Bootstrap C99 freestanding (`core-dsp/` + `pc-harness/` CLI WAV) + passar `./scripts/verify.sh DSP-01` (Spec: `specs/SPEC_FASE_2.md`)
-- [ ] `DSP-02` Motor de cadeia livre com 16 slots + split paralelo A/B com mix dry/wet e inversão de fase + passar `./scripts/verify.sh DSP-02`
+- [x] `DSP-02` Motor de cadeia livre com 16 slots + split paralelo A/B com mix dry/wet e inversão de fase + passar `./scripts/verify.sh DSP-02`
 - [ ] `DSP-03` Bloco `NoiseGate` com histerese (open/close threshold), hold e rampa anti-click + passar `./scripts/verify.sh DSP-03`
 - [ ] `DSP-04` Bloco `Compressor` óptico/VCA otimizado para graves (com sidechain HPF opcional para preservar subgrave) + passar `./scripts/verify.sh DSP-04`
 - [ ] `DSP-05` **[HITL]** Bloco `SubOctaver` estilo analógico (OC-2 / MXR) validado em `./scripts/verify.sh DSP-05` + pronto para escuta humana
