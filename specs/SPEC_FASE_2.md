@@ -6,16 +6,16 @@
   2. Cruzada para o SoC alvo via `tools/jieli-toolchain/jieli-linux-toolchains-20260730.1/common/bin/clang -target pi32v2 -mcpu=r3 -std=c99 -ffreestanding -fno-builtin -O2`.
 - **`DspChain`:** cadeia livre com `N = 16` slots fixos pré-alocados.
 - Cada slot pode instanciar qualquer variante:
-  `EMPTY`, `GAIN_EQ`, `NOISE_GATE`, `COMPRESSOR`, `SUB_OCTAVER`, `PITCH_SHIFTER`, `BASS_SYNTH`, `SPLIT`, `BRANCH_B`, `MERGE`.
+  `EMPTY`, `GAIN_EQ`, `NOISE_GATE`, `COMPRESSOR`, `SUB_OCTAVER`, `PITCH_SHIFTER`, `BASS_SYNTH`, `CAB_IR`, `AMP_NAM`, `TUNER`, `SPLIT`, `BRANCH_B`, `MERGE`.
 - **Roteamento paralelo A/B:** suporte a bloco de split/merge em qualquer ponto da cadeia (ex.: `Gate -> Comp -> Split(A: Dry | B: SubOctaver) -> Merge(mix_b, invert_phase_b)`).
 - **Auditoria freestanding e zero `double`/soft-float:** nenhuma função de `core-dsp/` pode conter `double`, `malloc`/`free`, libc (`<math.h>`, `<stdlib.h>`, `<stdio.h>`) ou emitir símbolos proibidos (`__adddf3`, `__muldf3`, `__addsf3`, `__mulsf3`, etc.) no `nm` do objeto `pi32v2`.
 
 ## Interface CLI do `pc-harness` (C99)
 O binário `out/pc-harness` deve suportar ao menos:
 ```bash
-pc-harness render --preset <passthrough|chain_test|gate|comp|octaver|pitch|synth> --in <input.wav> --out <output.wav>
-pc-harness bench  --preset <octaver|chain_test|synth> --seconds 10
-pc-harness live   --preset <octaver>   # apenas em DSP-08
+pc-harness render --preset <passthrough|chain_test|gate|comp|octaver|pitch|synth|cab|nam|tuner> --in <input.wav> --out <output.wav>
+pc-harness bench  --preset <octaver|chain_test|synth|cab|nam|tuner> --seconds 10
+pc-harness live   --preset <octaver>   # apenas em DSP-11
 ```
 
 ## Especificação dos Blocos DSP e UI
@@ -48,10 +48,26 @@ Otimizado para contrabaixo (41 Hz a 250 Hz):
 - Oscilador Saw/Square com anti-aliasing **PolyBLEP** + sub-oscilador `-1` oitava (`-12` semitons).
 - Filtro **Ladder** ressonante (4 polos, saturação suave) com cutoff modulado por envelope dedicado (`cutoff_hz`, `resonance`, `env_mod`, `decay_ms`, `sub_level`, `mix`).
 
-### 6. Modo Live (`DSP-08`)
+### 6. `CabIR` (`DSP-08`) — Convolução de IR 48 kHz
+- Motor de convolução particionada em `f32` (C99 freestanding, `48000 Hz`, compatível com `clang -target pi32v2 -mcpu=r3`).
+- Baseado em **KissFFT** (C puro com buffers estáticos pré-alocados, zero `malloc`).
+- Suporte a arquivos `.wav` de gabinetes do Tone3000 (ex.: `1024` a `2048` amostras em `48 kHz`).
+
+### 7. `AmpNAM` (`DSP-09` `[HITL]`) — Inferência `.nam` Lite / Feather / Nano (Tone3000)
+- Kernel enxuto em C99 puro (`f32`, zero `malloc`, zero `Eigen`, freestanding, compatível com `clang -target pi32v2 -mcpu=r3`).
+- Compatível com arquiteturas leves do Tone3000 (**WaveNet / LSTM Lite/Nano**).
+- Carregamento de pesos convertidos em array/binário compacto para teste no `pc-harness`.
+
+### 8. `Tuner` (`DSP-10`) — Afinador Cromático de Alta Precisão para Contrabaixo
+- Detector **YIN / MPM** em C99 puro (`f32`, zero `malloc`, freestanding, compatível com `clang -target pi32v2 -mcpu=r3`).
+- Faixa de detecção: **28 Hz a 1000 Hz** (precisão `< ±1 cent` no `E1 = 41.2 Hz` e `B0 = 30.8 Hz`).
+- Retorno de nota + desvio em *cents* + confiança (*confidence*).
+- Modo `Mute / Bypass` e calibração `A4` (`432..445 Hz`).
+
+### 9. Modo Live (`DSP-11`)
 - Áudio em tempo real no PC (`48 kHz` / `64` samples) com seleção de cadeia (`Gate -> Comp -> SubOctaver`) e troca de parâmetros via terminal.
 
-### 7. Protótipo de Interface (`UI-01` `[HITL]`) — Estilo Darkglass Anagram
+### 10. Protótipo de Interface (`UI-01` `[HITL]`) — Estilo Darkglass Anagram
 - Simulador LVGL/SDL2 no PC exibindo visão geral do pedalboard + zoom realista do pedal selecionado com 3 knobs alinhados aos 3 Dials físicos da MK-300.
 
 ## Critérios Numéricos de Aceitação (`scripts/verify_dsp.py`)
