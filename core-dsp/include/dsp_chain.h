@@ -1,6 +1,7 @@
 #ifndef DSP_CHAIN_H
 #define DSP_CHAIN_H
 
+#include "dsp_amp_nam.h"
 #include "dsp_cab_ir.h"
 #include "dsp_comp.h"
 #include "dsp_gate.h"
@@ -19,6 +20,7 @@ typedef enum {
     DSP_SLOT_PITCH_SHIFTER,
     DSP_SLOT_BASS_SYNTH,
     DSP_SLOT_CAB_IR,
+    DSP_SLOT_AMP_NAM,
     DSP_SLOT_SPLIT,
     DSP_SLOT_BRANCH_B,
     DSP_SLOT_MERGE
@@ -46,6 +48,7 @@ typedef struct {
         DspPitchShifter pitch;
         DspBassSynth synth;
         DspCabIR cab_ir;
+        DspAmpNam amp_nam;
         DspMergeParams merge;
     } params;
 } DspSlot;

@@ -683,6 +683,127 @@ static void test_cab_ir(void) {
     }
 }
 
+static void test_amp_nam(void) {
+    DspAmpNam nam;
+    dsp_amp_nam_params_t p;
+    float buf[DSP_BLOCK_SIZE];
+    uint32_t i;
+    uint32_t b;
+    float peak;
+    float dc_sum;
+
+    /* 1. WaveNet Lite reference model on 55 Hz A1 */
+    dsp_amp_nam_default_params(&p);
+    p.input_gain_db = 4.0f;
+    p.bass_db = 2.0f;
+    p.mid_db = 1.0f;
+    p.treble_db = 1.0f;
+    dsp_amp_nam_init(&nam, &p);
+
+    peak = 0.0f;
+    for (b = 0u; b < 32u; ++b) {
+        for (i = 0u; i < DSP_BLOCK_SIZE; ++i) {
+            float t = (float)(b * DSP_BLOCK_SIZE + i) / DSP_SAMPLE_RATE;
+            buf[i] = 0.4f * dsp_sinf(DSP_TWO_PI * 55.0f * t);
+        }
+        dsp_amp_nam_process(&nam, buf, DSP_BLOCK_SIZE);
+        for (i = 0u; i < DSP_BLOCK_SIZE; ++i) {
+            CHECK(isfinite(buf[i]), "amp_nam wavenet finite");
+            if (fabsf(buf[i]) > peak) {
+                peak = fabsf(buf[i]);
+            }
+        }
+    }
+    CHECK(peak <= 0.99f && peak > 0.05f, "amp_nam wavenet audible and bounded");
+
+    /* 2. LSTM Lite (1 layer, hidden=8) */
+    {
+        static dsp_nam_model_t lstm_m;
+        uint32_t w_idx = 0u;
+        uint32_t H = 8u;
+        memset(&lstm_m, 0, sizeof(lstm_m));
+        lstm_m.arch = DSP_NAM_ARCH_LSTM;
+        lstm_m.num_layers = 1u;
+        lstm_m.channels_or_hidden = H;
+        lstm_m.kernel_size = 1u;
+        /* W_ih (4H x 1) */
+        for (i = 0u; i < 4u * H; ++i) {
+            lstm_m.weights[w_idx++] = 0.35f * ((i & 1u) ? -1.0f : 1.0f);
+        }
+        /* W_hh (4H x H) */
+        for (i = 0u; i < 4u * H * H; ++i) {
+            lstm_m.weights[w_idx++] = ((i % (H + 1u)) == 0u) ? 0.1f : 0.0f;
+        }
+        /* bias (4H) = 0 */
+        for (i = 0u; i < 4u * H; ++i) {
+            lstm_m.weights[w_idx++] = 0.0f;
+        }
+        /* head (H) + bias (1) */
+        for (i = 0u; i < H; ++i) {
+            lstm_m.weights[w_idx++] = 0.25f;
+        }
+        lstm_m.weights[w_idx++] = 0.0f;
+        lstm_m.num_weights = w_idx;
+
+        dsp_amp_nam_default_params(&p);
+        dsp_amp_nam_init(&nam, &p);
+        CHECK(dsp_amp_nam_load_model(&nam, &lstm_m), "amp_nam loads LSTM Lite");
+
+        peak = 0.0f;
+        for (b = 0u; b < 16u; ++b) {
+            for (i = 0u; i < DSP_BLOCK_SIZE; ++i) {
+                float t = (float)(b * DSP_BLOCK_SIZE + i) / DSP_SAMPLE_RATE;
+                buf[i] = 0.5f * dsp_sinf(DSP_TWO_PI * 55.0f * t);
+            }
+            dsp_amp_nam_process(&nam, buf, DSP_BLOCK_SIZE);
+            for (i = 0u; i < DSP_BLOCK_SIZE; ++i) {
+                CHECK(isfinite(buf[i]), "amp_nam lstm finite");
+                if (fabsf(buf[i]) > peak) {
+                    peak = fabsf(buf[i]);
+                }
+            }
+        }
+        CHECK(peak <= 0.99f && peak > 0.01f, "amp_nam lstm audible and bounded");
+    }
+
+    /* 3. Silence response: zero DC offset / no self-oscillation */
+    dsp_amp_nam_default_params(&p);
+    dsp_amp_nam_init(&nam, &p);
+    dc_sum = 0.0f;
+    peak = 0.0f;
+    for (b = 0u; b < 16u; ++b) {
+        for (i = 0u; i < DSP_BLOCK_SIZE; ++i) {
+            buf[i] = 0.0f;
+        }
+        dsp_amp_nam_process(&nam, buf, DSP_BLOCK_SIZE);
+        for (i = 0u; i < DSP_BLOCK_SIZE; ++i) {
+            dc_sum += buf[i];
+            if (fabsf(buf[i]) > peak) {
+                peak = fabsf(buf[i]);
+            }
+        }
+    }
+    CHECK(fabsf(dc_sum / (16.0f * (float)DSP_BLOCK_SIZE)) < 1.0e-3f, "amp_nam silence DC < 1e-3");
+    CHECK(peak < 1.0e-3f, "amp_nam silence no oscillation");
+
+    /* 4. NaN/Inf safety */
+    {
+        union {
+            uint32_t u;
+            float f;
+        } nan_v, inf_v;
+        nan_v.u = 0x7FC00000u;
+        inf_v.u = 0x7F800000u;
+        for (i = 0u; i < DSP_BLOCK_SIZE; ++i) {
+            buf[i] = (i & 1u) ? nan_v.f : inf_v.f;
+        }
+        dsp_amp_nam_process(&nam, buf, DSP_BLOCK_SIZE);
+        for (i = 0u; i < DSP_BLOCK_SIZE; ++i) {
+            CHECK(isfinite(buf[i]), "amp_nam sanitizes NaN/Inf");
+        }
+    }
+}
+
 int main(void) {
     test_dsp_math();
     test_passthrough();
@@ -693,6 +814,7 @@ int main(void) {
     test_pitch_shifter();
     test_bass_synth();
     test_cab_ir();
+    test_amp_nam();
     if (g_failures > 0) {
         fprintf(stderr, "Tests failed: %d\n", g_failures);
         return 1;

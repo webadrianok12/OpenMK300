@@ -60,6 +60,9 @@ static void process_block_64(DspChain *chain, float *buf, uint32_t n) {
             case DSP_SLOT_CAB_IR:
                 dsp_cab_ir_process(&slot->params.cab_ir, buf, n);
                 break;
+            case DSP_SLOT_AMP_NAM:
+                dsp_amp_nam_process(&slot->params.amp_nam, buf, n);
+                break;
             case DSP_SLOT_SPLIT:
                 for (i = 0; i < n; ++i) {
                     chain->split_in[i] = buf[i];
@@ -120,6 +123,8 @@ void dsp_chain_reset(DspChain *chain) {
             dsp_synth_reset(&chain->slots[i].params.synth);
         } else if (chain->slots[i].type == DSP_SLOT_CAB_IR) {
             dsp_cab_ir_reset(&chain->slots[i].params.cab_ir);
+        } else if (chain->slots[i].type == DSP_SLOT_AMP_NAM) {
+            dsp_amp_nam_reset(&chain->slots[i].params.amp_nam);
         }
     }
     for (i = 0; i < DSP_BLOCK_SIZE; ++i) {

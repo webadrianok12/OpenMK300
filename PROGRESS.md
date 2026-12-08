@@ -4,10 +4,16 @@
 
 ## Estado Atual
 - **Fase ativa:** Fase 2 — Motor DSP Livre em C99 `pi32v2`-ready
-- **Última demanda concluída:** `DSP-08`
-- **Bloqueios abertos:** Portão `[HITL]` `HW-02` adiado aguardando fotos da PCB; próxima demanda `DSP-09` (`AmpNAM` `[HITL]`) aguardando comando para iniciar
+- **Última demanda concluída:** `DSP-09`
+- **Bloqueios abertos:** Portão `[HITL]` `DSP-09` — aguardando audição humana de `out/amp_nam_a1.wav` e `out/amp_nam_cab_a1.wav`; portão `[HITL]` `HW-02` também adiado aguardando fotos da PCB
 
 ## Log de Iterações
+### [2026-12-08] `DSP-09` — Iteração 1/6
+- **Hipótese / Ação:** Criados `core-dsp/include/dsp_amp_nam.h`, `core-dsp/src/dsp_amp_nam.c`, `core-dsp/include/dsp_nam_ref_model.h` e `scripts/convert_nam.py` (`DspAmpNam` C99 freestanding `f32` sem alocação dinâmica nem `Eigen`, com suporte a WaveNet Lite/Feather/Nano e LSTM Lite/Nano até `hidden_size=24`, orçamento estático de 64 KB / 16384 pesos, `input_gain_db`, tonestack pós-amp 3 bandas `bass_db`/`mid_db`/`treble_db`, `output_db` e `mix`; conversor `.nam` JSON -> `.mknam` + header C com validação de orçamento `AC792N` e modelo de referência WaveNet Lite de preamp/drive de baixo), integrados em `DspChain` (`DSP_SLOT_AMP_NAM`), `pc-harness` (`--preset nam`, `--preset nam_cab`, `--nam <arquivo.mknam>`), `scripts/verify.sh` (`DSP-09`) e `test_core_dsp.c` (WaveNet Lite, LSTM Lite, silêncio sem DC/oscilação e `NaN/Inf`).
+- **Comando de verificação:** `./scripts/verify.sh DSP-09` + render `nam_cab` + bench `--preset nam`
+- **Resultado:** PASS (`exit 0`; `pi32v2` cross-compile + `nm`: OK 8 objetos, 0 símbolos proibidos/indefinidos; unit tests PASS; `verify_dsp.py nam` em `out/amp_nam_a1.wav`: `peak=0.985`, `rms_dry=0.19775`, `rms_wet=0.59619`, `latency_ms=0.29`, `f0_dry_hz=55.05`, `f0_wet_hz=55.05`, `f0_ratio=1.0`; `out/amp_nam_cab_a1.wav`: `peak=0.985`, `rms_wet=0.4608`, `latency_ms=5.0`; bench 10s: `49 ms` [`verify.sh`] / `161 ms` [`--preset nam`] < `200 ms`).
+- **Próximo passo:** **PARAR no portão `[HITL]` (`DSP-09`)** para audição humana de `out/amp_nam_a1.wav` e `out/amp_nam_cab_a1.wav`.
+
 ### [2026-12-08] `DSP-08` — Iteração 1/6
 - **Hipótese / Ação:** Criados `core-dsp/include/dsp_cab_ir.h` e `core-dsp/src/dsp_cab_ir.c` (`DspCabIR` C99 freestanding `f32`, núcleo KissFFT radix-2 `N=128` estático sem alocação dinâmica, convolução particionada Overlap-Save em blocos de 64 amostras para até 32 partições / 2048 amostras @ 48 kHz, normalização segura, `hpf_hz`/`lpf_hz`/`mix`/`level_db` e IR sintético de caixa de baixo 4x10/8x10 de 1024 amostras), integrados em `DspChain` (`DSP_SLOT_CAB_IR`), `pc-harness` (`--preset cab` + `--ir <cab.wav>`), `scripts/verify.sh` (`DSP-08`) e `test_core_dsp.c` (delta passthrough `< 1e-4` e convolução exata 1024/2048 vs. convolução linear sem aliasing de bloco).
 - **Comando de verificação:** `./scripts/verify.sh DSP-08` + `./out/pc-harness bench --preset cab --seconds 10`

@@ -138,6 +138,10 @@ case "$DEMAND" in
     "$HARNESS" render --preset cab --in fixtures/bass_a1_55hz.wav --out out/cab_ir_a1.wav
     "$PYTHON_BIN" scripts/verify_dsp.py fixtures/bass_a1_55hz.wav out/cab_ir_a1.wav cab
     ;;
+  DSP-09)
+    "$HARNESS" render --preset nam --in fixtures/bass_a1_55hz.wav --out out/amp_nam_a1.wav
+    "$PYTHON_BIN" scripts/verify_dsp.py fixtures/bass_a1_55hz.wav out/amp_nam_a1.wav nam
+    ;;
   ALL)
     "$HARNESS" render --preset octaver --in fixtures/bass_a1_55hz.wav --out out/octaver_a1.wav
     "$PYTHON_BIN" scripts/verify_dsp.py fixtures/bass_a1_55hz.wav out/octaver_a1.wav octaver
@@ -150,7 +154,7 @@ esac
 
 # 5. Benchmark de CPU (10s de audio em < 200ms)
 echo "[5/5] Benchmark de performance real-time..."
-if [[ "$DEMAND" == "DSP-05" || "$DEMAND" == "DSP-06" || "$DEMAND" == "DSP-07" || "$DEMAND" == "DSP-08" || "$DEMAND" == "ALL" ]]; then
+if [[ "$DEMAND" == "DSP-05" || "$DEMAND" == "DSP-06" || "$DEMAND" == "DSP-07" || "$DEMAND" == "DSP-08" || "$DEMAND" == "DSP-09" || "$DEMAND" == "ALL" ]]; then
   START_MS=$(date +%s%3N)
   "$HARNESS" bench --preset octaver --seconds 10
   END_MS=$(date +%s%3N)
