@@ -9,11 +9,13 @@ Legenda: `[ ]` Pendente | `[~]` Em andamento | `[x]` Concluída | `[!]` Bloquead
 - [x] `HW-01d` Validação da toolchain `pi32v2` (Linux x86-64), disassembly de `app.bin`/`usb_hid_ota.bin` e smoke test C99 `f32` com FPU em hardware (`docs/TOOLCHAIN_REPORT.md`)
 - [ ] `HW-02` **[HITL]** Consolidar `docs/HARDWARE.md` após foto da PCB e decisão de Go/No-Go da toolchain
 
-## Fase 2 — Motor DSP Livre no PC (Trilha A)
-- [ ] `DSP-01` Bootstrap do workspace Rust (`core-dsp` `#![no_std]` + `pc-harness` CLI WAV) + passar `./scripts/verify.sh DSP-01` (Spec: `specs/SPEC_FASE_2.md`)
+## Fase 2 — Motor DSP Livre em C99 `pi32v2`-ready no PC (Trilha A)
+- [ ] `DSP-01` Bootstrap C99 freestanding (`core-dsp/` + `pc-harness/` CLI WAV) + passar `./scripts/verify.sh DSP-01` (Spec: `specs/SPEC_FASE_2.md`)
 - [ ] `DSP-02` Motor de cadeia livre com 16 slots + split paralelo A/B com mix dry/wet e inversão de fase + passar `./scripts/verify.sh DSP-02`
 - [ ] `DSP-03` Bloco `NoiseGate` com histerese (open/close threshold), hold e rampa anti-click + passar `./scripts/verify.sh DSP-03`
 - [ ] `DSP-04` Bloco `Compressor` óptico/VCA otimizado para graves (com sidechain HPF opcional para preservar subgrave) + passar `./scripts/verify.sh DSP-04`
 - [ ] `DSP-05` **[HITL]** Bloco `SubOctaver` estilo analógico (OC-2 / MXR) validado em `./scripts/verify.sh DSP-05` + pronto para escuta humana
 - [ ] `DSP-06` **[HITL]** Bloco `PitchShifter` monofônico (YIN + PSOLA) para oitava acima (+12) e drop tuning (-1 a -5 semitons) + passar `./scripts/verify.sh DSP-06`
-- [ ] `DSP-07` Modo live em tempo real no `pc-harness` (`cpal` 48 kHz / 64 samples) com seleção de cadeia (`Gate -> Comp -> SubOctaver`) e troca de parâmetros via terminal
+- [ ] `DSP-07` **[HITL]** Bloco `BassSynth` monofônico (oscilador Saw/Square PolyBLEP + Sub -1 + filtro Ladder ressonante controlado por envelope)
+- [ ] `DSP-08` Modo live em tempo real no `pc-harness` (48 kHz / 64 samples) com seleção de cadeia (`Gate -> Comp -> SubOctaver`) e troca de parâmetros via terminal
+- [ ] `UI-01` **[HITL]** Protótipo de interface estilo **Darkglass Anagram** (visão pedalboard + zoom realista do pedal com 3 knobs alinhados aos 3 Dials físicos) em simulador LVGL/SDL2 no PC

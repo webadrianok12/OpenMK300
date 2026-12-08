@@ -1,14 +1,14 @@
 # AGENTS.md — Projeto MK-300 Custom DSP & Firmware
 
 ## Arquitetura Obrigatória
-- `core-dsp/`: Rust `#![no_std]`, zero dependências de OS ou hardware, exporta C-ABI (`staticlib` + `rlib`) quando necessário.
-- `pc-harness/`: Runner CLI (WAV → WAV) e áudio em tempo real no PC (`cpal`). Nunca colocar lógica DSP aqui.
+- `core-dsp/`: **C99 freestanding** (`-std=c99 -ffreestanding -fno-builtin`), zero dependências de OS, hardware ou libc (`<math.h>`, `<stdlib.h>`, `<stdio.h>` proibidos), exportando C-ABI limpa (`float` / `f32`), compilável nativamente no PC e cruzada com `clang -target pi32v2 -mcpu=r3` (FPU hardware).
+- `pc-harness/`: Runner CLI em **C99** (WAV → WAV + benchmark; áudio em tempo real no PC na etapa `DSP-08`). Nunca colocar lógica DSP aqui.
 - `fw-mk300/`: **PROIBIDO** criar ou editar código embarcado até existir `docs/HARDWARE.md` aprovado pelo humano.
 
 ## Leis de Áudio em Tempo Real (Invioláveis em `core-dsp`)
-1. Taxa fixa: **48000 Hz**. Precisão estrita: **`f32`** (proibido `f64` / *soft-double* em qualquer caminho de áudio).
-2. **Zero alocação dinâmica** (`#![no_std]`, sem `alloc`, sem `Vec`, sem `Box`, sem `String`). Todos os buffers são arrays fixos pré-alocados.
-3. **Zero locks, I/O ou `panic!`** dentro de `process(&mut self, buf: &mut [f32])` ou `process_sample`.
+1. Taxa fixa: **48000 Hz**. Precisão estrita: **`float` (`f32`)** (proibido `double` / *soft-double* em qualquer caminho de áudio).
+2. **Zero alocação dinâmica** (sem `malloc`, `calloc`, `realloc`, `free`). Todos os buffers são arrays fixos pré-alocados.
+3. **Zero locks, I/O, libc ou chamadas de OS** dentro de `process` / `process_sample`.
 4. Tamanho de bloco padrão: **32 ou 64 amostras**.
 5. Sem `NaN` ou `Inf` na saída (sanitizar divisões, filtros e realimentações).
 

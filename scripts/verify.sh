@@ -5,12 +5,21 @@ DEMAND="${1:-ALL}"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
+PYTHON_BIN="python3"
+if [[ -x ".venv/bin/python3" ]]; then
+  PYTHON_BIN=".venv/bin/python3"
+fi
+
+TC_DIR="tools/jieli-toolchain/jieli-linux-toolchains-20260730.1"
+PI32_CLANG="$TC_DIR/common/bin/clang"
+PI32_NM="$TC_DIR/pi32v2/bin/nm"
+
 echo "=== [VERIFY] Demanda: $DEMAND ==="
 
 # 1. Garante fixtures sinteticas caso nao existam
 if [[ ! -f "fixtures/bass_test.wav" || ! -f "fixtures/bass_a1_55hz.wav" ]]; then
   echo "[1/5] Gerando fixtures de audio 48kHz..."
-  python3 scripts/generate_fixture.py
+  "$PYTHON_BIN" scripts/generate_fixture.py
 fi
 
 # Para HW-01, valida apenas o relatorio de triagem
@@ -20,62 +29,110 @@ if [[ "$DEMAND" == "HW-01" ]]; then
   exit 0
 fi
 
-# 2. Auditoria estatica de leis de tempo real em core-dsp/src
-echo "[2/5] Auditando invariantes no_std / zero-f64 / zero-alloc em core-dsp/src..."
-if [[ ! -d "core-dsp/src" ]]; then
-  echo "FAIL: core-dsp/src ainda nao existe"
+# 2. Auditoria estatica e cross-compile pi32v2 (C99 freestanding, zero double/alloc/soft-float)
+echo "[2/5] Auditando invariantes C99 freestanding / pi32v2 em core-dsp/..."
+if [[ ! -d "core-dsp/src" || ! -d "core-dsp/include" ]]; then
+  echo "FAIL: core-dsp/src ou core-dsp/include ainda nao existe"
   exit 1
 fi
 
-if ! grep -Rq '#!\[no_std\]' core-dsp/src/lib.rs; then
-  echo "FAIL: core-dsp/src/lib.rs precisa declarar #![no_std]"
+shopt -s nullglob
+CORE_SRCS=(core-dsp/src/*.c)
+CORE_HDRS=(core-dsp/include/*.h)
+shopt -u nullglob
+
+if (( ${#CORE_SRCS[@]} == 0 )); then
+  echo "FAIL: nenhum arquivo .c encontrado em core-dsp/src/"
   exit 1
 fi
 
-# Busca usos proibidos fora de blocos de teste unitario
-if grep -REn '(^|[^a-zA-Z0-9_])(f64|Vec<|Box<|String|println!|eprintln!)([^a-zA-Z0-9_]|$)' core-dsp/src/ | grep -v 'test'; then
-  echo "FAIL: encontrado tipo/macro proibido (f64/alloc/IO) em core-dsp/src/"
+# Rejeita tokens proibidos (double, alloc, stdio/stdlib/math.h) em core-dsp/src e include
+if grep -REn '(^|[^a-zA-Z0-9_])(double|malloc|calloc|realloc|free|printf|fprintf|sprintf|snprintf|<stdlib\.h>|<stdio\.h>|<math\.h>)([^a-zA-Z0-9_]|$)' "${CORE_SRCS[@]}" "${CORE_HDRS[@]}"; then
+  echo "FAIL: encontrado tipo/funcao/header proibido (double/alloc/libc) em core-dsp/"
   exit 1
 fi
 
-# 3. Compilacao e testes unitarios Cargo
-echo "[3/5] Rodando cargo test e build release..."
-cargo test --workspace
-cargo build --release -p pc-harness
+if [[ ! -x "$PI32_CLANG" || ! -x "$PI32_NM" ]]; then
+  echo "FAIL: toolchain pi32v2 nao encontrada em $TC_DIR"
+  exit 1
+fi
 
-HARNESS="target/release/pc-harness"
+mkdir -p out/pi32v2_obj
+rm -f out/pi32v2_obj/*.o
+for src in "${CORE_SRCS[@]}"; do
+  obj="out/pi32v2_obj/$(basename "${src%.c}").o"
+  "$PI32_CLANG" -target pi32v2 -mcpu=r3 -std=c99 -ffreestanding -fno-builtin -fno-common \
+    -O2 -Wdouble-promotion -Wall -Wextra -Werror -Icore-dsp/include -c "$src" -o "$obj"
+  if "$PI32_NM" "$obj" | grep -E '\b(malloc|calloc|realloc|free|printf|fprintf|puts|__adddf3|__subdf3|__muldf3|__divdf3|__addsf3|__subsf3|__mulsf3|__divsf3|__extendsfdf2|__truncdfsf2)\b'; then
+    echo "FAIL: simbolo proibido (alloc/libc/soft-float/soft-double) detectado em $obj"
+    exit 1
+  fi
+  if "$PI32_NM" -u "$obj" | grep -E '^\s*U\s+'; then
+    echo "FAIL: simbolo indefinido inesperado em $obj (core-dsp deve ser 100% autocontido para pi32v2)"
+    exit 1
+  fi
+done
+echo "  pi32v2 cross-compile + nm audit: OK (${#CORE_SRCS[@]} objeto(s))"
+
+# 3. Compilacao nativa no PC, testes unitarios C99 e build do pc-harness
+echo "[3/5] Compilando testes unitarios e pc-harness (C99 nativo)..."
 mkdir -p out
+if [[ -f "core-dsp/tests/test_core_dsp.c" ]]; then
+  gcc -std=c99 -O2 -Wdouble-promotion -Wall -Wextra -Werror -Icore-dsp/include \
+    core-dsp/tests/test_core_dsp.c "${CORE_SRCS[@]}" -o out/test_core_dsp
+  ./out/test_core_dsp
+else
+  echo "FAIL: core-dsp/tests/test_core_dsp.c ausente"
+  exit 1
+fi
+
+shopt -s nullglob
+HARNESS_SRCS=(pc-harness/src/*.c)
+shopt -u nullglob
+if (( ${#HARNESS_SRCS[@]} == 0 )); then
+  echo "FAIL: nenhum arquivo .c encontrado em pc-harness/src/"
+  exit 1
+fi
+
+gcc -std=c99 -O2 -Wdouble-promotion -Wall -Wextra -Werror -Icore-dsp/include -Ipc-harness/src \
+  "${HARNESS_SRCS[@]}" "${CORE_SRCS[@]}" -o out/pc-harness
+
+HARNESS="out/pc-harness"
 
 # 4. Validacao de audio conforme demanda
 echo "[4/5] Validando audio via verify_dsp.py..."
 case "$DEMAND" in
   DSP-01)
     "$HARNESS" render --preset passthrough --in fixtures/bass_test.wav --out out/passthrough.wav
-    python3 scripts/verify_dsp.py fixtures/bass_test.wav out/passthrough.wav passthrough
+    "$PYTHON_BIN" scripts/verify_dsp.py fixtures/bass_test.wav out/passthrough.wav passthrough
     ;;
   DSP-02)
     "$HARNESS" render --preset chain_test --in fixtures/bass_test.wav --out out/chain_test.wav
-    python3 scripts/verify_dsp.py fixtures/bass_test.wav out/chain_test.wav chain
+    "$PYTHON_BIN" scripts/verify_dsp.py fixtures/bass_test.wav out/chain_test.wav chain
     ;;
   DSP-03)
     "$HARNESS" render --preset gate --in fixtures/bass_test.wav --out out/gate.wav
-    python3 scripts/verify_dsp.py fixtures/bass_test.wav out/gate.wav gate
+    "$PYTHON_BIN" scripts/verify_dsp.py fixtures/bass_test.wav out/gate.wav gate
     ;;
   DSP-04)
     "$HARNESS" render --preset comp --in fixtures/bass_test.wav --out out/comp.wav
-    python3 scripts/verify_dsp.py fixtures/bass_test.wav out/comp.wav comp
+    "$PYTHON_BIN" scripts/verify_dsp.py fixtures/bass_test.wav out/comp.wav comp
     ;;
   DSP-05)
     "$HARNESS" render --preset octaver --in fixtures/bass_a1_55hz.wav --out out/octaver_a1.wav
-    python3 scripts/verify_dsp.py fixtures/bass_a1_55hz.wav out/octaver_a1.wav octaver
+    "$PYTHON_BIN" scripts/verify_dsp.py fixtures/bass_a1_55hz.wav out/octaver_a1.wav octaver
     ;;
   DSP-06)
     "$HARNESS" render --preset pitch --in fixtures/bass_a1_55hz.wav --out out/pitch_a1.wav
-    python3 scripts/verify_dsp.py fixtures/bass_a1_55hz.wav out/pitch_a1.wav pitch_up
+    "$PYTHON_BIN" scripts/verify_dsp.py fixtures/bass_a1_55hz.wav out/pitch_a1.wav pitch_up
     ;;
-  DSP-07|ALL)
+  DSP-07)
+    "$HARNESS" render --preset synth --in fixtures/bass_a1_55hz.wav --out out/synth_a1.wav
+    "$PYTHON_BIN" scripts/verify_dsp.py fixtures/bass_a1_55hz.wav out/synth_a1.wav synth
+    ;;
+  DSP-08|ALL)
     "$HARNESS" render --preset octaver --in fixtures/bass_a1_55hz.wav --out out/octaver_a1.wav
-    python3 scripts/verify_dsp.py fixtures/bass_a1_55hz.wav out/octaver_a1.wav octaver
+    "$PYTHON_BIN" scripts/verify_dsp.py fixtures/bass_a1_55hz.wav out/octaver_a1.wav octaver
     ;;
   *)
     echo "Demanda desconhecida: $DEMAND"
@@ -85,7 +142,7 @@ esac
 
 # 5. Benchmark de CPU (10s de audio em < 200ms)
 echo "[5/5] Benchmark de performance real-time..."
-if [[ "$DEMAND" == "DSP-05" || "$DEMAND" == "DSP-06" || "$DEMAND" == "ALL" ]]; then
+if [[ "$DEMAND" == "DSP-05" || "$DEMAND" == "DSP-06" || "$DEMAND" == "DSP-07" || "$DEMAND" == "DSP-08" || "$DEMAND" == "ALL" ]]; then
   START_MS=$(date +%s%3N)
   "$HARNESS" bench --preset octaver --seconds 10
   END_MS=$(date +%s%3N)
