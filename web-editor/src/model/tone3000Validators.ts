@@ -230,3 +230,27 @@ export function validateWavIr(buffer: ArrayBuffer, fileName: string): WavIrValid
     errors,
   };
 }
+
+export interface PreparedNamPayload {
+  archCode: number; // 1 = WaveNet, 2 = LSTM
+  weightCount: number;
+  bytes: Uint8Array;
+}
+
+export function prepareNamForUpload(
+  jsonText: string,
+  fileName: string,
+): PreparedNamPayload {
+  const validation = validateNamJson(jsonText, fileName);
+  if (!validation.valid) {
+    throw new Error(validation.errors[0] ?? 'Invalid .nam model');
+  }
+  const parsed = JSON.parse(jsonText) as { architecture: string; weights: number[] };
+  const f32 = new Float32Array(parsed.weights);
+  const bytes = new Uint8Array(f32.buffer, f32.byteOffset, f32.byteLength);
+  return {
+    archCode: parsed.architecture === 'LSTM' ? 2 : 1,
+    weightCount: f32.length,
+    bytes: new Uint8Array(bytes),
+  };
+}

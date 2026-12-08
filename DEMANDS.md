@@ -25,5 +25,5 @@ Legenda: `[ ]` Pendente | `[~]` Em andamento | `[x]` Concluída | `[!]` Bloquead
 
 ## Fase 2.5 — Editor Web (Substituto do M-EFCS)
 - [x] `WEB-01` Bootstrap `web-editor/` + protocolo binário/SysEx 7-bit com CRC-16 + `MockTransport` (Spec: `specs/SPEC_WEB_EDITOR.md`)
-- [ ] `WEB-02` **[HITL]** Interface de Cadeia Livre (16 slots + drag-and-drop + Split Paralelo A/B + 4 Cenas + Zoom do Pedal + aba `GLOB`) rodando no navegador
+- [x] `WEB-02` **[HITL]** Interface de Cadeia Livre (16 slots + drag-and-drop + Split Paralelo A/B + 4 Cenas + Zoom do Pedal + aba `GLOB`) rodando no navegador
 - [ ] `WEB-03` Gerenciador de upload `.nam` / IR `.wav` (com validação/resample 48 kHz no browser), export/import JSON e adaptadores `WebMidiTransport` / `WebSerialTransport`

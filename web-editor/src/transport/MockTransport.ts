@@ -1,5 +1,6 @@
 import {
   MsgType,
+  parseChainSyncPayload,
   parseParamSetLivePayload,
 } from '../protocol/messages.ts';
 import { decodeSysExFrame, encodeSysExFrame } from '../protocol/sysex7bit.ts';
@@ -12,6 +13,9 @@ import type {
 
 export interface MockDeviceState {
   activeScene: number;
+  syncedSlots: number;
+  namChunksReceived: number;
+  irChunksReceived: number;
   lastParamUpdate: { slotIndex: number; paramIndex: number; value: number } | null;
   rxCount: number;
 }
@@ -29,6 +33,9 @@ export class MockTransport implements TransportAdapter {
   private statusListeners = new Set<TransportStatusListener>();
   readonly deviceState: MockDeviceState = {
     activeScene: 0,
+    syncedSlots: 0,
+    namChunksReceived: 0,
+    irChunksReceived: 0,
     lastParamUpdate: null,
     rxCount: 0,
   };
@@ -80,6 +87,43 @@ export class MockTransport implements TransportAdapter {
           if (decoded.payload.length >= 1) {
             this.deviceState.activeScene = decoded.payload[0];
           }
+          this.emitMessage(
+            encodeSysExFrame(MsgType.ACK, decoded.seq, new Uint8Array([decoded.msgType])),
+          );
+          break;
+        }
+        case MsgType.CHAIN_SYNC: {
+          const sync = parseChainSyncPayload(decoded.payload);
+          this.deviceState.activeScene = sync.activeScene;
+          this.deviceState.syncedSlots = sync.slotCount;
+          this.emitMessage(
+            encodeSysExFrame(MsgType.ACK, decoded.seq, new Uint8Array([decoded.msgType])),
+          );
+          break;
+        }
+        case MsgType.NAM_UPLOAD_META: {
+          this.deviceState.namChunksReceived = 0;
+          this.emitMessage(
+            encodeSysExFrame(MsgType.ACK, decoded.seq, new Uint8Array([decoded.msgType])),
+          );
+          break;
+        }
+        case MsgType.NAM_UPLOAD_CHUNK: {
+          this.deviceState.namChunksReceived += 1;
+          this.emitMessage(
+            encodeSysExFrame(MsgType.ACK, decoded.seq, new Uint8Array([decoded.msgType])),
+          );
+          break;
+        }
+        case MsgType.IR_UPLOAD_META: {
+          this.deviceState.irChunksReceived = 0;
+          this.emitMessage(
+            encodeSysExFrame(MsgType.ACK, decoded.seq, new Uint8Array([decoded.msgType])),
+          );
+          break;
+        }
+        case MsgType.IR_UPLOAD_CHUNK: {
+          this.deviceState.irChunksReceived += 1;
           this.emitMessage(
             encodeSysExFrame(MsgType.ACK, decoded.seq, new Uint8Array([decoded.msgType])),
           );

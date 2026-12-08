@@ -6,6 +6,8 @@ import {
   defaultParamsForBlock,
 } from './model/dspSchema.ts';
 import {
+  applySceneToSlots,
+  captureBaseParams,
   createDefaultChain,
   createDefaultScenes,
   getParamIndex,
@@ -16,18 +18,26 @@ import {
   toggleParallelSplit,
   validateChain,
 } from './model/chainState.ts';
+import { prepareWavIrForUpload, type PreparedIrPayload } from './model/irResampler.ts';
 import {
   type NamValidationResult,
+  prepareNamForUpload,
+  type PreparedNamPayload,
   validateNamJson,
   validateWavIr,
   type WavIrValidationResult,
 } from './model/tone3000Validators.ts';
+import { LiveParamScheduler } from './protocol/liveParamScheduler.ts';
 import {
+  buildChainSyncFrame,
+  buildIrUploadMetaFrame,
+  buildNamUploadMetaFrame,
   buildParamSetLiveFrame,
   buildSceneSelectFrame,
   buildSlotBypassFrame,
   buildSlotReorderFrame,
   buildSlotSetTypeFrame,
+  buildUploadChunkFrames,
   MsgType,
   msgTypeName,
 } from './protocol/messages.ts';
@@ -38,11 +48,13 @@ import type {
   TransportKind,
   TransportStatus,
 } from './transport/TransportAdapter.ts';
+import { TransportManager } from './transport/TransportManager.ts';
 import { WebMidiTransport } from './transport/WebMidiTransport.ts';
 import { WebSerialTransport } from './transport/WebSerialTransport.ts';
 
 interface AppState {
   slots: SlotState[];
+  baseParamsBySlotId: Record<string, Record<string, number>>;
   scenes: SceneSnapshot[];
   activeScene: number;
   selectedSlotIndex: number;
@@ -53,19 +65,26 @@ interface AppState {
   showLog: boolean;
   logs: string[];
   namResult: NamValidationResult | null;
+  namPayload: PreparedNamPayload | null;
+  namUploadPct: number | null;
   irResult: WavIrValidationResult | null;
+  irPayload: PreparedIrPayload | null;
+  irUploadPct: number | null;
   dragFromIndex: number | null;
 }
 
-const transports: Record<TransportKind, TransportAdapter> = {
+const adapters: Record<TransportKind, TransportAdapter> = {
   mock: new MockTransport(),
   webmidi: new WebMidiTransport(),
   webserial: new WebSerialTransport(),
 };
 
+const transportManager = new TransportManager(adapters);
+
 const initialSlots = createDefaultChain();
 const state: AppState = {
   slots: initialSlots,
+  baseParamsBySlotId: captureBaseParams(initialSlots),
   scenes: createDefaultScenes(initialSlots),
   activeScene: 0,
   selectedSlotIndex: 7, // AmpNAM selected by default
@@ -76,13 +95,13 @@ const state: AppState = {
   showLog: false,
   logs: [],
   namResult: null,
+  namPayload: null,
+  namUploadPct: null,
   irResult: null,
+  irPayload: null,
+  irUploadPct: null,
   dragFromIndex: null,
 };
-
-let activeTransport: TransportAdapter = transports.mock;
-let unsubMsg: (() => void) | null = null;
-let unsubStatus: (() => void) | null = null;
 
 function pushLog(dir: 'TX' | 'RX' | 'SYS', text: string): void {
   const ts = new Date().toLocaleTimeString('en-US', { hour12: false });
@@ -97,59 +116,65 @@ function nextSeq(): number {
 }
 
 async function sendFrame(frame: Uint8Array, label: string): Promise<void> {
-  if (activeTransport.getStatus() !== 'connected') return;
+  if (transportManager.getStatus() !== 'connected') return;
   try {
     pushLog('TX', `${label} (${frame.length}B)`);
-    await activeTransport.send(frame);
+    await transportManager.send(frame);
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Send failed';
     pushLog('SYS', `ERR: ${msg}`);
   }
 }
 
-async function connectTransport(kind: TransportKind): Promise<void> {
-  unsubMsg?.();
-  unsubStatus?.();
-  if (activeTransport.getStatus() === 'connected') {
-    await activeTransport.disconnect();
-  }
+const liveParamScheduler = new LiveParamScheduler(25, (slotIndex, paramIndex, value) => {
+  void sendFrame(
+    buildParamSetLiveFrame(nextSeq(), slotIndex, paramIndex, value),
+    `PARAM_SET_LIVE(slot=${slotIndex + 1}, p=${paramIndex}, v=${value})`,
+  );
+});
 
-  state.transportKind = kind;
-  activeTransport = transports[kind];
+transportManager.onStatus((status, detail) => {
+  state.transportStatus = status;
+  state.transportDetail = detail ?? status;
+  state.transportKind = transportManager.getActiveKind();
+  render();
+});
 
-  unsubStatus = activeTransport.onStatus((status, detail) => {
-    state.transportStatus = status;
-    state.transportDetail = detail ?? status;
-    render();
-  });
-
-  unsubMsg = activeTransport.onMessage((frame) => {
-    try {
-      const dec = decodeSysExFrame(frame);
-      pushLog('RX', `${msgTypeName(dec.msgType)} seq=${dec.seq}`);
-    } catch {
-      pushLog('RX', `RAW (${frame.length}B)`);
-    }
-    if (state.showLog) render();
-  });
-
+transportManager.onMessage((frame) => {
   try {
-    await activeTransport.connect();
-    await sendFrame(encodeSysExFrame(MsgType.PING, nextSeq()), 'PING');
+    const dec = decodeSysExFrame(frame);
+    pushLog('RX', `${msgTypeName(dec.msgType)} seq=${dec.seq}`);
   } catch {
-    // Error status already handled by onStatus
+    pushLog('RX', `RAW (${frame.length}B)`);
   }
+  if (state.showLog) render();
+});
+
+async function connectTransport(kind: TransportKind): Promise<void> {
+  const result = await transportManager.connect(kind, { fallbackToMock: true });
+  state.transportKind = result.activeKind;
+  if (result.fellBackToMock && result.reason) {
+    pushLog('SYS', `Fallback to Mock: ${result.reason}`);
+  }
+  await sendFrame(encodeSysExFrame(MsgType.PING, nextSeq()), 'PING');
+  await syncFullChain();
   render();
 }
 
+async function syncFullChain(): Promise<void> {
+  liveParamScheduler.flushAll();
+  await sendFrame(
+    buildChainSyncFrame(nextSeq(), state.activeScene, state.slots),
+    `CHAIN_SYNC(scene=${state.activeScene + 1}, slots=${state.slots.length})`,
+  );
+}
+
 function selectScene(sceneIndex: number): void {
+  liveParamScheduler.flushAll();
   state.activeScene = sceneIndex;
   const scene = state.scenes[sceneIndex];
   if (scene) {
-    state.slots = state.slots.map((slot) => ({
-      ...slot,
-      bypassed: scene.bypassedBySlotId[slot.id] ?? slot.bypassed,
-    }));
+    state.slots = applySceneToSlots(state.slots, scene, state.baseParamsBySlotId);
   }
   void sendFrame(buildSceneSelectFrame(nextSeq(), sceneIndex), `SCENE_SELECT(${sceneIndex + 1})`);
   render();
@@ -189,6 +214,7 @@ function setSlotBlockType(slotIndex: number, newType: BlockType): void {
   slot.type = newType;
   slot.bypassed = false;
   slot.params = defaultParamsForBlock(newType);
+  state.baseParamsBySlotId[slot.id] = { ...slot.params };
   const def = BLOCK_DEFINITIONS[newType];
   void sendFrame(
     buildSlotSetTypeFrame(nextSeq(), slotIndex, def.typeId),
@@ -202,6 +228,7 @@ function toggleSlotLane(slotIndex: number): void {
   if (!slot) return;
   slot.lane = slot.lane === 'B' ? 'A' : 'B';
   state.slots = normalizeLanes(state.slots);
+  void syncFullChain();
   render();
 }
 
@@ -209,12 +236,54 @@ function updateLiveParam(slotIndex: number, key: string, value: number): void {
   const slot = state.slots[slotIndex];
   if (!slot) return;
   slot.params[key] = value;
+
+  const scene = state.scenes[state.activeScene];
+  if (scene) {
+    scene.paramOverrides[slot.id] ??= {};
+    scene.paramOverrides[slot.id][key] = value;
+  }
+
   const paramIndex = getParamIndex(slot.type, key);
   if (paramIndex >= 0) {
-    void sendFrame(
-      buildParamSetLiveFrame(nextSeq(), slotIndex, paramIndex, value),
-      `PARAM_SET_LIVE(slot=${slotIndex + 1}, ${key}=${value})`,
-    );
+    liveParamScheduler.schedule(slotIndex, paramIndex, value);
+  }
+}
+
+async function uploadNamToDevice(): Promise<void> {
+  if (!state.namPayload) return;
+  const { archCode, weightCount, bytes } = state.namPayload;
+  state.namUploadPct = 0;
+  render();
+
+  await sendFrame(
+    buildNamUploadMetaFrame(nextSeq(), archCode, weightCount, bytes.length),
+    `NAM_UPLOAD_META(weights=${weightCount}, bytes=${bytes.length})`,
+  );
+
+  const chunks = buildUploadChunkFrames(MsgType.NAM_UPLOAD_CHUNK, nextSeq(), bytes, 128);
+  for (let i = 0; i < chunks.length; i++) {
+    await sendFrame(chunks[i], `NAM_CHUNK(${i + 1}/${chunks.length})`);
+    state.namUploadPct = Math.round(((i + 1) / Math.max(1, chunks.length)) * 100);
+    if (i % 4 === 0 || i === chunks.length - 1) render();
+  }
+}
+
+async function uploadIrToDevice(): Promise<void> {
+  if (!state.irPayload) return;
+  const { targetSampleRate, sampleCount, bytes } = state.irPayload;
+  state.irUploadPct = 0;
+  render();
+
+  await sendFrame(
+    buildIrUploadMetaFrame(nextSeq(), targetSampleRate, sampleCount, bytes.length),
+    `IR_UPLOAD_META(${targetSampleRate}Hz, ${sampleCount}smp)`,
+  );
+
+  const chunks = buildUploadChunkFrames(MsgType.IR_UPLOAD_CHUNK, nextSeq(), bytes, 128);
+  for (let i = 0; i < chunks.length; i++) {
+    await sendFrame(chunks[i], `IR_CHUNK(${i + 1}/${chunks.length})`);
+    state.irUploadPct = Math.round(((i + 1) / Math.max(1, chunks.length)) * 100);
+    if (i % 4 === 0 || i === chunks.length - 1) render();
   }
 }
 
@@ -319,16 +388,25 @@ function renderChainSection(): HTMLElement {
   const meta = document.createElement('div');
   meta.className = 'chain-meta';
 
+  const syncBtn = document.createElement('button');
+  syncBtn.type = 'button';
+  syncBtn.className = 'ghost-btn';
+  syncBtn.textContent = 'Sync Chain';
+  syncBtn.addEventListener('click', () => {
+    void syncFullChain();
+  });
+
   const splitBtn = document.createElement('button');
   splitBtn.type = 'button';
   splitBtn.className = `ghost-btn ${validation.hasSplit ? 'active' : ''}`;
   splitBtn.textContent = validation.hasSplit ? 'Parallel A/B: ON' : 'Parallel A/B: OFF';
   splitBtn.addEventListener('click', () => {
     state.slots = toggleParallelSplit(state.slots);
+    void syncFullChain();
     render();
   });
 
-  meta.append(splitBtn);
+  meta.append(syncBtn, splitBtn);
   header.append(title, meta);
 
   const track = document.createElement('div');
@@ -410,12 +488,15 @@ function renderTone3000Card(kind: 'nam' | 'ir'): HTMLElement {
   title.className = 'panel-title';
   title.textContent =
     kind === 'nam'
-      ? 'Tone3000 NAM Loader (Lite / Feather / Nano)'
-      : 'Tone3000 Cab IR Loader (48 kHz Mono WAV)';
+      ? 'Tone3000 NAM Loader (Lite / Feather / Nano · <= 16,384 weights)'
+      : 'Tone3000 Cab IR Loader (48 kHz Mono · Auto-Resample 44.1 kHz)';
+
+  const actions = document.createElement('div');
+  actions.className = 'upload-actions';
 
   const label = document.createElement('label');
   label.className = 'file-drop-label';
-  label.textContent = kind === 'nam' ? 'Validate .nam File' : 'Validate .wav IR';
+  label.textContent = kind === 'nam' ? 'Select .nam File' : 'Select .wav IR';
 
   const input = document.createElement('input');
   input.type = 'file';
@@ -426,15 +507,53 @@ function renderTone3000Card(kind: 'nam' | 'ir'): HTMLElement {
     if (kind === 'nam') {
       const text = await file.text();
       state.namResult = validateNamJson(text, file.name);
+      state.namUploadPct = null;
+      state.namPayload = state.namResult.valid
+        ? prepareNamForUpload(text, file.name)
+        : null;
     } else {
       const buf = await file.arrayBuffer();
       state.irResult = validateWavIr(buf, file.name);
+      state.irUploadPct = null;
+      state.irPayload = state.irResult.valid ? await prepareWavIrForUpload(buf) : null;
     }
     render();
   });
 
   label.append(input);
-  row.append(title, label);
+  actions.append(label);
+
+  if (kind === 'nam' && state.namPayload) {
+    const sendBtn = document.createElement('button');
+    sendBtn.type = 'button';
+    sendBtn.className = 'ghost-btn active';
+    sendBtn.textContent =
+      state.namUploadPct === 100
+        ? 'Sent to MK-300'
+        : state.namUploadPct !== null
+          ? `Sending ${state.namUploadPct}%`
+          : 'Send .nam';
+    sendBtn.addEventListener('click', () => void uploadNamToDevice());
+    actions.append(sendBtn);
+  }
+
+  if (kind === 'ir' && state.irPayload) {
+    const sendBtn = document.createElement('button');
+    sendBtn.type = 'button';
+    sendBtn.className = 'ghost-btn active';
+    sendBtn.textContent =
+      state.irUploadPct === 100
+        ? 'Sent to MK-300'
+        : state.irUploadPct !== null
+          ? `Sending ${state.irUploadPct}%`
+          : state.irPayload.resampled
+            ? 'Resample 48k & Send'
+            : 'Send IR';
+    sendBtn.addEventListener('click', () => void uploadIrToDevice());
+    actions.append(sendBtn);
+  }
+
+  row.append(title, actions);
   card.append(row);
 
   if (kind === 'nam' && state.namResult) {
@@ -444,13 +563,21 @@ function renderTone3000Card(kind: 'nam' | 'ir'): HTMLElement {
     const badge = document.createElement('span');
     badge.className = `badge ${r.valid ? 'ok' : 'err'}`;
     badge.textContent = r.valid
-      ? `${r.tier} · ${r.architecture} · ${r.weightCount} w (${r.budgetPct}% AC792N)`
+      ? `${r.tier} · ${r.architecture} · ${r.weightCount} / 16,384 w (${r.budgetPct}%)`
       : `INVALID: ${r.errors[0] ?? 'Unsupported .nam'}`;
     const fname = document.createElement('span');
     fname.className = 'inspector-subtitle';
     fname.textContent = r.fileName;
     statusRow.append(fname, badge);
-    card.append(statusRow);
+
+    const barTrack = document.createElement('div');
+    barTrack.className = 'meter-bar-track';
+    const barFill = document.createElement('div');
+    barFill.className = `meter-bar-fill ${!r.valid ? 'err' : r.budgetPct > 85 ? 'warn' : ''}`;
+    barFill.style.width = `${Math.min(100, r.budgetPct)}%`;
+    barTrack.append(barFill);
+
+    card.append(statusRow, barTrack);
   }
 
   if (kind === 'ir' && state.irResult) {
@@ -459,8 +586,11 @@ function renderTone3000Card(kind: 'nam' | 'ir'): HTMLElement {
     statusRow.className = 'context-row';
     const badge = document.createElement('span');
     badge.className = `badge ${!r.valid ? 'err' : r.needsResample ? 'warn' : 'ok'}`;
+    const preparedText = state.irPayload?.resampled
+      ? ` -> Prepared ${state.irPayload.targetSampleRate} Hz (${state.irPayload.sampleCount} smp)`
+      : '';
     badge.textContent = r.valid
-      ? `${r.sampleRate} Hz · ${r.sampleCount} smp (${r.durationMs} ms)${r.needsResample ? ' · Resample Needed' : ''}`
+      ? `${r.sampleRate} Hz · ${r.sampleCount} smp (${r.durationMs} ms)${preparedText}`
       : `INVALID: ${r.errors[0] ?? 'Unsupported .wav'}`;
     const fname = document.createElement('span');
     fname.className = 'inspector-subtitle';
@@ -743,7 +873,7 @@ function render(): void {
   (['mock', 'webmidi', 'webserial'] as TransportKind[]).forEach((k) => {
     const opt = document.createElement('option');
     opt.value = k;
-    opt.textContent = transports[k].label;
+    opt.textContent = adapters[k].label;
     opt.selected = state.transportKind === k;
     sel.append(opt);
   });

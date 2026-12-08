@@ -7,6 +7,7 @@ import type {
 
 /**
  * WebMIDI SysEx transport for USB-MIDI (Sinco-Midi) and BLE MIDI.
+ * Includes device hot-plug detection (onstatechange) and clean SysEx assembly.
  */
 export class WebMidiTransport implements TransportAdapter {
   readonly kind = 'webmidi' as const;
@@ -36,31 +37,8 @@ export class WebMidiTransport implements TransportAdapter {
     this.setStatus('connecting', 'Requesting MIDI SysEx access...');
     try {
       this.access = await navigator.requestMIDIAccess({ sysex: true });
-      const outputs = Array.from(this.access.outputs.values());
-      const inputs = Array.from(this.access.inputs.values());
-
-      const matchPort = <T extends MIDIPort>(ports: T[]): T | null =>
-        ports.find((p) => /sinco|mk-?300|jieli/i.test(p.name ?? '')) ?? ports[0] ?? null;
-
-      this.output = matchPort(outputs);
-      this.input = matchPort(inputs);
-
-      if (!this.output) {
-        this.setStatus('error', 'No MIDI output device found');
-        throw new Error('No MIDI output device found');
-      }
-
-      if (this.input) {
-        this.input.onmidimessage = (ev: MIDIMessageEvent) => {
-          if (ev.data && ev.data.length > 0 && ev.data[0] === 0xf0) {
-            for (const cb of this.msgListeners) {
-              cb(new Uint8Array(ev.data));
-            }
-          }
-        };
-      }
-
-      this.setStatus('connected', `Connected: ${this.output.name ?? 'MIDI Port'}`);
+      this.access.onstatechange = () => this.handleStateChange();
+      this.bindMatchingPorts();
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'WebMIDI connection failed';
       this.setStatus('error', msg);
@@ -68,9 +46,65 @@ export class WebMidiTransport implements TransportAdapter {
     }
   }
 
+  private bindMatchingPorts(): void {
+    if (!this.access) return;
+    const outputs = Array.from(this.access.outputs.values()).filter(
+      (p) => p.state === 'connected',
+    );
+    const inputs = Array.from(this.access.inputs.values()).filter(
+      (p) => p.state === 'connected',
+    );
+
+    const matchPort = <T extends MIDIPort>(ports: T[]): T | null =>
+      ports.find((p) => /sinco|mk-?300|jieli/i.test(p.name ?? '')) ?? ports[0] ?? null;
+
+    if (this.input) {
+      this.input.onmidimessage = null;
+    }
+
+    this.output = matchPort(outputs);
+    this.input = matchPort(inputs);
+
+    if (!this.output) {
+      this.setStatus('error', 'No MIDI output device found');
+      throw new Error('No MIDI output device found');
+    }
+
+    if (this.input) {
+      this.input.onmidimessage = (ev: MIDIMessageEvent) => {
+        if (ev.data && ev.data.length > 0 && ev.data[0] === 0xf0) {
+          for (const cb of this.msgListeners) {
+            cb(new Uint8Array(ev.data));
+          }
+        }
+      };
+    }
+
+    this.setStatus('connected', `Connected: ${this.output.name ?? 'MIDI Port'}`);
+  }
+
+  private handleStateChange(): void {
+    if (!this.access) return;
+    try {
+      const stillConnected =
+        this.output &&
+        this.output.state === 'connected' &&
+        Array.from(this.access.outputs.values()).some((o) => o.id === this.output?.id);
+
+      if (!stillConnected) {
+        this.bindMatchingPorts();
+      }
+    } catch {
+      this.setStatus('error', 'MIDI device disconnected');
+    }
+  }
+
   async disconnect(): Promise<void> {
     if (this.input) {
       this.input.onmidimessage = null;
+    }
+    if (this.access) {
+      this.access.onstatechange = null;
     }
     this.input = null;
     this.output = null;

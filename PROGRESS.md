@@ -4,10 +4,16 @@
 
 ## Estado Atual
 - **Fase ativa:** Fase 2.5 — Editor Web (Substituto do M-EFCS)
-- **Última demanda concluída:** `WEB-01` (base `web-editor/` estilo Anagram + SysEx 7-bit/CRC-16 + `MockTransport`)
-- **Bloqueios abertos:** Portão `[HITL]` `HW-02` adiado aguardando fotos da PCB; aguardando comando para `WEB-02` (`[HITL]`)
+- **Última demanda concluída:** `WEB-02` (transporte WebMIDI/WebSerial + fallback Mock, sync de cenas/cadeia com debounce e fluxo Tone3000)
+- **Bloqueios abertos:** Portão `[HITL]` `HW-02` adiado aguardando fotos da PCB; aguardando comando para `WEB-03`
 
 ## Log de Iterações
+### [2026-12-08] `WEB-02` — Iteração 1/6
+- **Hipótese / Ação:** Evoluído `web-editor/` mantendo `core-dsp/` e `fw-mk300/` intactos: adicionado `TransportManager` (`src/transport/TransportManager.ts`) com reconexão, hot-plug `onstatechange` no `WebMidiTransport` e fallback automático/explícito para `MockTransport`; `LiveParamScheduler` (`src/protocol/liveParamScheduler.ts`) com *debounce/rate-limit* de 25 ms para `PARAM_SET_LIVE`; `CHAIN_SYNC`, `NAM_UPLOAD_META/CHUNK` e `IR_UPLOAD_META/CHUNK` em `src/protocol/messages.ts`; overrides por cena preservando topologia em `src/model/chainState.ts`; conversor/resampler `.wav` IR `44.1 kHz -> 48 kHz` (`src/model/irResampler.ts`) e barra de orçamento `.nam` (`<= 16.384` pesos) + envio em blocos na UI (`src/main.ts`, `src/styles.css`).
+- **Comando de verificação:** `cd web-editor && npm run test && npm run build`
+- **Resultado:** PASS (`exit 0`; `vitest run`: 3 arquivos, 17/17 testes PASS em 401 ms; `tsc --noEmit && vite build`: `dist/index.html` 0.41 kB, CSS 10.54 kB, JS 43.65 kB em 217 ms).
+- **Próximo passo:** **PARAR** antes de `WEB-03` conforme escopo travado de `WEB-02`.
+
 ### [2026-12-08] `WEB-01` — Iteração 1/6
 - **Hipótese / Ação:** Criada a base do Editor Web em `web-editor/` (Vite + TypeScript + CSS escuro minimalista inspirado no Darkglass Anagram): protocolo SysEx 7-bit (`0xF0 0x7D 0x4D 0x4B ... 0xF7`) com CRC-16/CCITT-FALSE em `src/protocol/{crc16.ts,sysex7bit.ts,messages.ts}`, camada `TransportAdapter` com `MockTransport` (ativo por padrão offline), `WebMidiTransport` e `WebSerialTransport` em `src/transport/`, cadeia livre de 16 slots + Split/Merge paralelo A/B + 4 cenas em `src/model/{dspSchema.ts,chainState.ts}`, validadores Tone3000 (`.nam` Lite/Feather/Nano e `.wav` IR 48 kHz) em `src/model/tone3000Validators.ts`, e UI contextual com disparo `PARAM_SET_LIVE` em `src/main.ts` e `src/styles.css`. `core-dsp/` e `fw-mk300/` intactos.
 - **Comando de verificação:** `cd web-editor && npm run test && npm run build`

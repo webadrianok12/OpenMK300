@@ -203,3 +203,33 @@ export function getParamIndex(type: BlockType, key: string): number {
   const def = BLOCK_DEFINITIONS[type];
   return def.params.findIndex((p) => p.key === key);
 }
+
+/**
+ * Applies a scene's bypass states and parameter overrides to the 16-slot chain
+ * without altering chain topology (slot order, types, or A/B lanes).
+ */
+export function applySceneToSlots(
+  slots: SlotState[],
+  scene: SceneSnapshot,
+  baseParamsBySlotId: Record<string, Record<string, number>>,
+): SlotState[] {
+  return slots.map((slot) => {
+    const baseParams = baseParamsBySlotId[slot.id] ?? slot.params;
+    const overrides = scene.paramOverrides[slot.id] ?? {};
+    return {
+      ...slot,
+      bypassed: scene.bypassedBySlotId[slot.id] ?? slot.bypassed,
+      params: { ...baseParams, ...overrides },
+    };
+  });
+}
+
+export function captureBaseParams(
+  slots: SlotState[],
+): Record<string, Record<string, number>> {
+  const out: Record<string, Record<string, number>> = {};
+  for (const slot of slots) {
+    out[slot.id] = { ...slot.params };
+  }
+  return out;
+}
