@@ -4,10 +4,16 @@
 
 ## Estado Atual
 - **Fase ativa:** Fase 2 — Motor DSP Livre em C99 `pi32v2`-ready
-- **Última demanda concluída:** `DSP-06`
-- **Bloqueios abertos:** Portão `[HITL]` `DSP-06` — aguardando audição humana de `out/pitch_a1.wav`, `out/pitch_drop2.wav` e `out/pitch_fifth.wav`; portão `[HITL]` `HW-02` também adiado aguardando fotos da PCB
+- **Última demanda concluída:** `DSP-07`
+- **Bloqueios abertos:** Portão `[HITL]` `DSP-07` — aguardando audição humana de `out/synth_funk.wav` e `out/synth_sub.wav`; portão `[HITL]` `HW-02` também adiado aguardando fotos da PCB
 
 ## Log de Iterações
+### [2026-12-08] `DSP-07` — Iteração 1/6
+- **Hipótese / Ação:** Criados `core-dsp/include/dsp_synth.h` e `core-dsp/src/dsp_synth.c` (`DspBassSynth` monofônico C99 freestanding `f32` com detector YIN 8x decimado + refinamento full-rate 38–400 Hz, seguidor de envelope attack ~4 ms / release `env_decay_ms`, osciladores Saw/Square PolyBLEP + Sub `-1` oitava em `f0/2` filtrado, e VCF Moog Ladder 4 polos 2x oversampled com `cutoff_hz`, `resonance` 0..0.95 e `env_amount` exponencial), integrados em `DspChain` (`DSP_SLOT_BASS_SYNTH`), `pc-harness` (`synth`, `synth_funk`, `synth_sub`) e `test_core_dsp.c` (tracking `55 Hz` A1 e `41.2 Hz` E1, estabilidade Ladder em `resonance=0.95` e `NaN/Inf`).
+- **Comando de verificação:** `./scripts/verify.sh DSP-07` + renders `synth_funk` e `synth_sub` + bench `--preset synth`
+- **Resultado:** PASS (`exit 0`; `pi32v2` cross-compile + `nm`: OK 6 objetos, 0 símbolos proibidos/indefinidos; unit tests PASS; `verify_dsp.py synth` em `out/synth_funk.wav`: `peak=0.2703`, `rms_dry=0.19775`, `rms_wet=0.15261`, `f0_dry_hz=55.05`, `f0_wet_hz=27.49`, `f0_ratio=0.499`; `out/synth_sub.wav`: `peak=0.1917`, `rms_wet=0.09386`, `f0_wet_hz=27.48`, `f0_ratio=0.499`; bench 10s: `49 ms` [`verify.sh`] / `114 ms` [`--preset synth`] < `200 ms`).
+- **Próximo passo:** **PARAR no portão `[HITL]` (`DSP-07`)** para audição humana de `out/synth_funk.wav` e `out/synth_sub.wav`.
+
 ### [2026-12-08] `DSP-06` — Iteração 1/6
 - **Hipótese / Ação:** Criados `core-dsp/include/dsp_pitch.h` e `core-dsp/src/dsp_pitch.c` (`PitchShifter` `-12` a `+12` semitons, ajuste fino em `cents`, `mix` e `tone_hz` LPF 2ª ordem em `f32` puro com detector YIN 8x decimado + refinamento full-rate, WSOLA síncrono ao pitch com janela Hann e interpolação cúbica Hermite 4 pontos), integrados em `DspChain` e `pc-harness` (`--preset pitch`, `pitch_drop2`, `pitch_fifth`), com testes unitários (`-2`, `+7`, `+12` semitons e `NaN/Inf`).
 - **Comando de verificação:** `./scripts/verify.sh DSP-06` + renders `pitch_drop2` e `pitch_fifth`

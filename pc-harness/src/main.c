@@ -130,6 +130,36 @@ static int configure_preset(DspChain *chain, const char *preset) {
         dsp_pitch_init(&chain->slots[0].params.pitch, &p);
         return 0;
     }
+    if (strcmp(preset, "synth") == 0 || strcmp(preset, "synth_funk") == 0) {
+        dsp_synth_params_t p;
+        dsp_synth_default_params(&p);
+        p.saw_level = 0.80f;
+        p.square_level = 0.0f;
+        p.sub_level = 0.65f;
+        p.dry_level = 0.15f;
+        p.cutoff_hz = 180.0f;
+        p.resonance = 0.72f;
+        p.env_amount = 0.90f;
+        p.env_decay_ms = 160.0f;
+        chain->slots[0].type = DSP_SLOT_BASS_SYNTH;
+        dsp_synth_init(&chain->slots[0].params.synth, &p);
+        return 0;
+    }
+    if (strcmp(preset, "synth_sub") == 0) {
+        dsp_synth_params_t p;
+        dsp_synth_default_params(&p);
+        p.saw_level = 0.0f;
+        p.square_level = 0.70f;
+        p.sub_level = 0.85f;
+        p.dry_level = 0.10f;
+        p.cutoff_hz = 110.0f;
+        p.resonance = 0.40f;
+        p.env_amount = 0.45f;
+        p.env_decay_ms = 240.0f;
+        chain->slots[0].type = DSP_SLOT_BASS_SYNTH;
+        dsp_synth_init(&chain->slots[0].params.synth, &p);
+        return 0;
+    }
     return -1;
 }
 

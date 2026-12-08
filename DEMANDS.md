@@ -16,7 +16,7 @@ Legenda: `[ ]` Pendente | `[~]` Em andamento | `[x]` Concluída | `[!]` Bloquead
 - [x] `DSP-04` Bloco `Compressor` óptico/VCA otimizado para graves (com sidechain HPF opcional para preservar subgrave) + passar `./scripts/verify.sh DSP-04`
 - [x] `DSP-05` **[HITL]** Bloco `SubOctaver` estilo analógico (OC-2 / MXR) validado em `./scripts/verify.sh DSP-05` + pronto para escuta humana
 - [x] `DSP-06` **[HITL]** Bloco `PitchShifter` monofônico (YIN + PSOLA) para oitava acima (+12) e drop tuning (-1 a -5 semitons) + passar `./scripts/verify.sh DSP-06`
-- [ ] `DSP-07` **[HITL]** Bloco `BassSynth` monofônico (oscilador Saw/Square PolyBLEP + Sub -1 + filtro Ladder ressonante controlado por envelope)
+- [x] `DSP-07` **[HITL]** Bloco `BassSynth` monofônico (oscilador Saw/Square PolyBLEP + Sub -1 + filtro Ladder ressonante controlado por envelope)
 - [ ] `DSP-08` Bloco `CabIR` (convolução particionada de IR 48 kHz em `f32` usando KissFFT em C puro com buffers estáticos, zero `malloc`, para arquivos `.wav` de gabinetes do Tone3000 de 1024 a 2048 amostras)
 - [ ] `DSP-09` **[HITL]** Bloco `AmpNAM` (inferência `.nam` Lite / Feather / Nano do Tone3000 em kernel C99 puro, `f32`, zero `malloc`, zero `Eigen`, compatível com WaveNet / LSTM Lite/Nano, carregando pesos convertidos em array/binário compacto para teste no `pc-harness`)
 - [ ] `DSP-10` Bloco `Tuner` (afinador cromático de alta precisão para contrabaixo usando YIN / MPM em C99 puro, faixa 28 Hz a 1000 Hz, precisão < ±1 cent no E1 41.2 Hz e B0 30.8 Hz, retorno de nota + desvio em *cents* + confiança, modo `Mute / Bypass` e calibração `A4` 432..445 Hz)

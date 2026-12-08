@@ -485,6 +485,103 @@ static void test_pitch_shifter(void) {
     }
 }
 
+static void test_bass_synth(void) {
+    static float dry_all[48000];
+    static float out_all[48000];
+    DspBassSynth sy;
+    dsp_synth_params_t p;
+    uint32_t i;
+    float peak;
+    float f0_meas;
+
+    /* 1. Tracking f0 = 55 Hz (A1), Saw only (no sub/dry) -> output f0 ~ 55 Hz */
+    for (i = 0u; i < 48000u; ++i) {
+        float t = (float)i / DSP_SAMPLE_RATE;
+        dry_all[i] = 0.5f * dsp_sinf(DSP_TWO_PI * 55.0f * t) + 0.15f * dsp_sinf(DSP_TWO_PI * 110.0f * t);
+    }
+    dsp_synth_default_params(&p);
+    p.saw_level = 0.9f;
+    p.square_level = 0.0f;
+    p.sub_level = 0.0f;
+    p.dry_level = 0.0f;
+    p.cutoff_hz = 400.0f;
+    p.resonance = 0.5f;
+    p.env_amount = 0.6f;
+    dsp_synth_init(&sy, &p);
+    memcpy(out_all, dry_all, sizeof(out_all));
+    for (i = 0u; i < 48000u; i += DSP_BLOCK_SIZE) {
+        dsp_synth_process(&sy, out_all + i, DSP_BLOCK_SIZE);
+    }
+    peak = 0.0f;
+    for (i = 0u; i < 48000u; ++i) {
+        CHECK(isfinite(out_all[i]), "synth A1 finite");
+        if (fabsf(out_all[i]) > peak) {
+            peak = fabsf(out_all[i]);
+        }
+    }
+    CHECK(sy.has_pitch && sy.f0_hz >= 52.0f && sy.f0_hz <= 58.0f, "synth tracks A1 ~55 Hz");
+    f0_meas = estimate_autocorr_hz(out_all, 24000u, 48000u, 30.0f, 200.0f);
+    CHECK(f0_meas >= 52.0f && f0_meas <= 58.0f, "synth A1 output f0 near 55.0 Hz");
+    CHECK(peak <= 0.99f && peak > 0.05f, "synth A1 peak bounded and audible");
+
+    /* 2. Tracking f0 = 41.2 Hz (E1) */
+    for (i = 0u; i < 48000u; ++i) {
+        float t = (float)i / DSP_SAMPLE_RATE;
+        dry_all[i] = 0.5f * dsp_sinf(DSP_TWO_PI * 41.2f * t) + 0.15f * dsp_sinf(DSP_TWO_PI * 82.4f * t);
+    }
+    dsp_synth_init(&sy, &p);
+    memcpy(out_all, dry_all, sizeof(out_all));
+    for (i = 0u; i < 48000u; i += DSP_BLOCK_SIZE) {
+        dsp_synth_process(&sy, out_all + i, DSP_BLOCK_SIZE);
+    }
+    CHECK(sy.has_pitch && sy.f0_hz >= 39.0f && sy.f0_hz <= 43.5f, "synth tracks E1 ~41.2 Hz");
+    f0_meas = estimate_autocorr_hz(out_all, 24000u, 48000u, 25.0f, 150.0f);
+    CHECK(f0_meas >= 39.0f && f0_meas <= 43.5f, "synth E1 output f0 near 41.2 Hz");
+
+    /* 3. Ladder stability at high resonance (0.95) and high drive */
+    p.saw_level = 1.0f;
+    p.square_level = 1.0f;
+    p.sub_level = 1.0f;
+    p.cutoff_hz = 1200.0f;
+    p.resonance = 0.95f;
+    p.env_amount = 1.0f;
+    dsp_synth_init(&sy, &p);
+    for (i = 0u; i < 48000u; ++i) {
+        float t = (float)i / DSP_SAMPLE_RATE;
+        out_all[i] = 0.95f * dsp_sinf(DSP_TWO_PI * 55.0f * t);
+    }
+    for (i = 0u; i < 48000u; i += DSP_BLOCK_SIZE) {
+        dsp_synth_process(&sy, out_all + i, DSP_BLOCK_SIZE);
+    }
+    peak = 0.0f;
+    for (i = 0u; i < 48000u; ++i) {
+        CHECK(isfinite(out_all[i]), "synth high-Q finite");
+        if (fabsf(out_all[i]) > peak) {
+            peak = fabsf(out_all[i]);
+        }
+    }
+    CHECK(peak <= 0.99f && peak > 0.05f, "synth high-Q Ladder stable <= 0.99");
+
+    /* 4. NaN/Inf safety */
+    {
+        union {
+            uint32_t u;
+            float f;
+        } nan_v, inf_v;
+        float buf[DSP_BLOCK_SIZE];
+        nan_v.u = 0x7FC00000u;
+        inf_v.u = 0x7F800000u;
+        dsp_synth_init(&sy, &p);
+        for (i = 0u; i < DSP_BLOCK_SIZE; ++i) {
+            buf[i] = (i & 1u) ? nan_v.f : inf_v.f;
+        }
+        dsp_synth_process(&sy, buf, DSP_BLOCK_SIZE);
+        for (i = 0u; i < DSP_BLOCK_SIZE; ++i) {
+            CHECK(isfinite(buf[i]), "synth sanitizes NaN/Inf input");
+        }
+    }
+}
+
 int main(void) {
     test_dsp_math();
     test_passthrough();
@@ -493,6 +590,7 @@ int main(void) {
     test_compressor();
     test_sub_octaver();
     test_pitch_shifter();
+    test_bass_synth();
     if (g_failures > 0) {
         fprintf(stderr, "Tests failed: %d\n", g_failures);
         return 1;

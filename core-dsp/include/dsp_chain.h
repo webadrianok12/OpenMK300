@@ -6,6 +6,7 @@
 #include "dsp_math.h"
 #include "dsp_octaver.h"
 #include "dsp_pitch.h"
+#include "dsp_synth.h"
 #include "dsp_types.h"
 
 typedef enum {
@@ -41,6 +42,7 @@ typedef struct {
         DspCompressor comp;
         DspSubOctaver octaver;
         DspPitchShifter pitch;
+        DspBassSynth synth;
         DspMergeParams merge;
     } params;
 } DspSlot;
