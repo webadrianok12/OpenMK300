@@ -51,6 +51,7 @@ import type {
 import { TransportManager } from './transport/TransportManager.ts';
 import { WebMidiTransport } from './transport/WebMidiTransport.ts';
 import { WebSerialTransport } from './transport/WebSerialTransport.ts';
+import { renderPedalSvg } from './ui/pedalArtwork.ts';
 
 interface AppState {
   slots: SlotState[];
@@ -292,32 +293,6 @@ function formatParamValue(val: number, unit: string): string {
   return unit ? `${rounded} ${unit}` : rounded;
 }
 
-function createMiniKnobs(slot: SlotState): HTMLElement {
-  const row = document.createElement('div');
-  row.className = 'pedal-knobs';
-  const def = BLOCK_DEFINITIONS[slot.type];
-  const rangeParams = def.params.filter((p) => p.kind === 'range').slice(0, 3);
-  const count = Math.max(2, rangeParams.length);
-
-  for (let i = 0; i < count; i++) {
-    const knob = document.createElement('div');
-    knob.className = 'mini-knob';
-    const needle = document.createElement('div');
-    needle.className = 'mini-knob-needle';
-
-    const p = rangeParams[i];
-    if (p) {
-      const val = slot.params[p.key] ?? p.defaultValue;
-      const norm = (val - p.min) / Math.max(1e-6, p.max - p.min);
-      const deg = -135 + Math.max(0, Math.min(1, norm)) * 270;
-      needle.style.transform = `rotate(${deg.toFixed(1)}deg)`;
-    }
-    knob.append(needle);
-    row.append(knob);
-  }
-  return row;
-}
-
 function attachDragHandlers(el: HTMLElement, index: number): void {
   el.draggable = true;
   el.dataset.index = String(index);
@@ -367,65 +342,34 @@ function createSlotCard(slot: SlotState, index: number, inParallel: boolean): HT
     return pad;
   }
 
-  if (slot.type === 'split' || slot.type === 'merge') {
-    const puck = document.createElement('div');
-    puck.className = `routing-puck ${index === state.selectedSlotIndex ? 'selected' : ''}`;
-    const lbl = document.createElement('span');
-    lbl.className = 'routing-puck-label';
-    lbl.textContent = slot.type === 'split' ? 'SPLIT' : 'MERGE';
-    const sub = document.createElement('span');
-    sub.className = 'pedal-slot-idx';
-    sub.textContent = 'A / B';
-    puck.append(lbl, sub);
-    attachDragHandlers(puck, index);
-    return puck;
+  const wrapper = document.createElement('div');
+  wrapper.className = 'pedal-wrapper';
+  if (index === state.selectedSlotIndex) wrapper.classList.add('selected');
+  if (slot.bypassed) wrapper.classList.add('bypassed');
+  wrapper.style.setProperty('--pedal-accent', def.accent);
+  wrapper.innerHTML = renderPedalSvg(slot, index, inParallel);
+
+  if (slot.bypassed) {
+    const bypassBadge = document.createElement('span');
+    bypassBadge.className = 'pedal-bypass-tag';
+    bypassBadge.textContent = 'BYPASS';
+    wrapper.append(bypassBadge);
   }
 
-  const pedal = document.createElement('div');
-  pedal.className = `pedal-unit cat-${def.category}`;
-  if (index === state.selectedSlotIndex) pedal.classList.add('selected');
-  if (slot.bypassed) pedal.classList.add('bypassed');
-
-  const knobs = createMiniKnobs(slot);
-
-  const center = document.createElement('div');
-  center.className = 'pedal-center';
-  const name = document.createElement('div');
-  name.className = 'pedal-name';
-  name.textContent = def.shortName;
-  const idxEl = document.createElement('div');
-  idxEl.className = 'pedal-slot-idx';
-  idxEl.textContent = inParallel
-    ? `${String(index + 1).padStart(2, '0')} · ${slot.lane}`
-    : String(index + 1).padStart(2, '0');
-  center.append(name, idxEl);
-
-  const footswitch = document.createElement('div');
-  footswitch.className = 'pedal-footswitch';
-
-  const led = document.createElement('button');
-  led.type = 'button';
-  led.className = 'pedal-led';
-  led.setAttribute('aria-label', `Toggle bypass for ${def.shortName}`);
-  led.addEventListener('click', (e) => {
+  // Transparent hit target over the footswitch & LED area of the SVG
+  const stompHit = document.createElement('button');
+  stompHit.type = 'button';
+  stompHit.className = 'pedal-stomp-hit';
+  stompHit.title = slot.bypassed ? `Engage ${def.shortName}` : `Bypass ${def.shortName}`;
+  stompHit.setAttribute('aria-label', `Toggle bypass for ${def.shortName}`);
+  stompHit.addEventListener('click', (e) => {
     e.stopPropagation();
     toggleBypass(index);
   });
+  wrapper.append(stompHit);
 
-  const stomp = document.createElement('button');
-  stomp.type = 'button';
-  stomp.className = 'pedal-stomp-cap';
-  stomp.title = slot.bypassed ? 'Engage pedal' : 'Bypass pedal';
-  stomp.setAttribute('aria-label', `Footswitch ${def.shortName}`);
-  stomp.addEventListener('click', (e) => {
-    e.stopPropagation();
-    toggleBypass(index);
-  });
-
-  footswitch.append(led, stomp);
-  pedal.append(knobs, center, footswitch);
-  attachDragHandlers(pedal, index);
-  return pedal;
+  attachDragHandlers(wrapper, index);
+  return wrapper;
 }
 
 function renderChainSection(): HTMLElement {

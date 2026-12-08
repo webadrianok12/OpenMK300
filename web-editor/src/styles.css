@@ -280,202 +280,78 @@ input {
   padding: 6px 10px;
 }
 
-/* Mini-Pedal Chassis */
-.pedal-unit {
+/* Detailed SVG Pedal Wrapper */
+.pedal-wrapper {
   position: relative;
   z-index: 1;
-  width: 78px;
-  height: 114px;
-  padding: 9px 7px 8px;
-  border-radius: 11px;
-  background: linear-gradient(
-    180deg,
-    var(--pedal-top, #1e232b) 0%,
-    var(--pedal-bot, #12151a) 100%
-  );
-  border: 1px solid var(--pedal-border, rgba(255, 255, 255, 0.12));
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.1),
-    0 8px 18px rgba(0, 0, 0, 0.55);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: space-between;
-  cursor: pointer;
+  width: 88px;
+  height: 128px;
   flex-shrink: 0;
+  cursor: pointer;
   user-select: none;
-  transition: transform 120ms ease, box-shadow 140ms ease, border-color 140ms ease, opacity 140ms ease;
+  border-radius: 13px;
+  transition: transform 130ms ease, filter 140ms ease, opacity 140ms ease, box-shadow 140ms ease;
 }
 
-/* Category Anodized Finishes */
-.pedal-unit.cat-dynamics,
-.pedal-unit.cat-utility {
-  --pedal-top: #232830;
-  --pedal-bot: #15181e;
-  --pedal-border: rgba(148, 163, 184, 0.25);
-  --pedal-accent: #cbd5e1;
-}
-
-.pedal-unit.cat-pitch {
-  --pedal-top: #122638;
-  --pedal-bot: #0b1622;
-  --pedal-border: rgba(56, 189, 248, 0.32);
-  --pedal-accent: #38bdf8;
-}
-
-.pedal-unit.cat-amp {
-  --pedal-top: #2c1b12;
-  --pedal-bot: #190f0a;
-  --pedal-border: rgba(245, 158, 11, 0.34);
-  --pedal-accent: #f59e0b;
-}
-
-.pedal-unit:hover {
+.pedal-wrapper:hover {
   transform: translateY(-2px);
-  border-color: var(--pedal-accent, var(--border-strong));
 }
 
-.pedal-unit.selected {
-  border-color: var(--pedal-accent, var(--accent-cyan));
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.16),
-    0 0 0 1px var(--pedal-accent, var(--accent-cyan)),
-    0 10px 26px rgba(0, 0, 0, 0.7);
-}
-
-.pedal-unit.bypassed {
-  opacity: 0.48;
-  filter: saturate(0.4);
-}
-
-.pedal-unit.drag-over {
+.pedal-wrapper.selected {
   transform: translateY(-4px);
-  border-color: var(--status-ok);
+  box-shadow:
+    0 0 0 2px var(--pedal-accent, var(--accent-cyan)),
+    0 12px 28px rgba(0, 0, 0, 0.75);
 }
 
-/* Miniature Knobs Row at top of pedal */
-.pedal-knobs {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  width: 100%;
-  padding-top: 1px;
+.pedal-wrapper.bypassed {
+  opacity: 0.48;
+  filter: saturate(0.25);
 }
 
-.mini-knob {
-  position: relative;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, #374151, #111318);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+.pedal-wrapper.drag-over {
+  transform: translateY(-5px);
+  box-shadow: 0 0 0 2px var(--status-ok);
 }
 
-.mini-knob-needle {
+.pedal-svg {
+  display: block;
+  width: 88px;
+  height: 128px;
+  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.6));
+}
+
+.pedal-bypass-tag {
   position: absolute;
-  left: 50%;
-  top: 2px;
-  width: 1.5px;
-  height: 5px;
-  margin-left: -0.75px;
-  background: var(--pedal-accent, #e2e8f0);
-  border-radius: 1px;
-  transform-origin: 50% 5px;
-}
-
-.pedal-center {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  width: 100%;
-}
-
-.pedal-name {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  color: var(--text-primary);
-  text-align: center;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 100%;
-}
-
-.pedal-slot-idx {
+  top: 4px;
+  right: 4px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.18);
   font-family: var(--font-mono);
-  font-size: 9px;
-  color: var(--text-muted);
+  font-size: 7px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  letter-spacing: 0.05em;
+  pointer-events: none;
 }
 
-/* Footswitch + Status Jewel */
-.pedal-footswitch {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-}
-
-.pedal-led {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
+.pedal-stomp-hit {
+  position: absolute;
+  left: 22px;
+  right: 22px;
+  bottom: 8px;
+  height: 44px;
+  background: transparent;
   border: 0;
-  padding: 0;
   cursor: pointer;
-  background: var(--pedal-accent, var(--status-ok));
-  box-shadow: 0 0 8px var(--pedal-accent, var(--status-ok));
-}
-
-.pedal-unit.bypassed .pedal-led {
-  background: #2d333f;
-  box-shadow: none;
-}
-
-.pedal-stomp-cap {
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  background: radial-gradient(circle at 35% 30%, #64748b, #1e242d);
-  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.3), 0 2px 4px rgba(0, 0, 0, 0.7);
-  cursor: pointer;
-  padding: 0;
-}
-
-/* Compact Routing Puck (Split / Merge) */
-.routing-puck {
-  position: relative;
-  z-index: 1;
-  width: 44px;
-  height: 62px;
   border-radius: 999px;
-  background: #111924;
-  border: 1px solid rgba(96, 165, 250, 0.35);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  cursor: pointer;
-  flex-shrink: 0;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
 }
 
-.routing-puck.selected {
-  border-color: var(--accent-cyan);
-  box-shadow: 0 0 0 1px var(--accent-cyan);
-}
-
-.routing-puck-label {
-  font-family: var(--font-mono);
-  font-size: 9px;
-  font-weight: 700;
-  color: #60a5fa;
-  letter-spacing: 0.04em;
+.pedal-stomp-hit:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 2px;
 }
 
 /* Empty Ghost Pad on Signal Line */
