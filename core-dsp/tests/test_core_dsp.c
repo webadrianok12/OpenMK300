@@ -231,104 +231,171 @@ static void test_compressor(void) {
     }
 }
 
-static float count_rising_zc_hz(const float *sig, uint32_t start, uint32_t end) {
-    uint32_t i;
-    uint32_t crossings = 0u;
-    uint32_t first_idx = 0u;
-    uint32_t last_idx = 0u;
-    for (i = start + 1u; i < end; ++i) {
-        if (sig[i - 1u] <= 0.0f && sig[i] > 0.0f) {
-            if (crossings == 0u) {
-                first_idx = i;
-            }
-            last_idx = i;
-            crossings++;
+static float estimate_autocorr_hz(const float *sig, uint32_t start, uint32_t end, float fmin, float fmax) {
+    uint32_t n = end - start;
+    uint32_t min_lag = (uint32_t)(DSP_SAMPLE_RATE / fmax);
+    uint32_t max_lag = (uint32_t)(DSP_SAMPLE_RATE / fmin);
+    uint32_t best_lag = min_lag;
+    float best_corr = -1.0e30f;
+    uint32_t lag;
+
+    if (min_lag < 1u) {
+        min_lag = 1u;
+    }
+    if (max_lag >= n / 2u) {
+        max_lag = (n / 2u) - 1u;
+    }
+    for (lag = min_lag; lag <= max_lag; ++lag) {
+        float acc = 0.0f;
+        uint32_t k;
+        for (k = 0u; k < n - lag; ++k) {
+            acc += sig[start + k] * sig[start + k + lag];
+        }
+        if (acc > best_corr) {
+            best_corr = acc;
+            best_lag = lag;
         }
     }
-    if (crossings < 2u || last_idx <= first_idx) {
-        return 0.0f;
+    return DSP_SAMPLE_RATE / (float)best_lag;
+}
+
+static void render_harmonic_tone(float *dst, uint32_t n, float f0_hz, float amp) {
+    uint32_t k;
+    for (k = 0u; k < n; ++k) {
+        float t = (float)k / DSP_SAMPLE_RATE;
+        dst[k] = amp * (dsp_sinf(DSP_TWO_PI * f0_hz * t) +
+                        0.5f * dsp_sinf(DSP_TWO_PI * 2.0f * f0_hz * t) +
+                        0.25f * dsp_sinf(DSP_TWO_PI * 3.0f * f0_hz * t));
     }
-    return ((float)(crossings - 1u) * DSP_SAMPLE_RATE) / (float)(last_idx - first_idx);
 }
 
 static void test_sub_octaver(void) {
     DspSubOctaver oct;
-    float buf[DSP_BLOCK_SIZE];
-    float out_all[48000];
+    dsp_octaver_params_t p;
+    static float dry_all[48000];
+    static float out_all[48000];
     uint32_t i;
-    float f0_sub1_a1;
-    float f0_sub1_e1;
-    float f0_sub2_a1;
-    float peak = 0.0f;
+    float f0_meas;
+    float peak;
 
-    /* 1. 55 Hz (A1) with harmonics -> Sub -1 (~27.5 Hz) */
-    dsp_octaver_init(&oct, 0.0f, 1.0f, 0.0f, 280.0f);
-    for (i = 0; i < 48000u; i += DSP_BLOCK_SIZE) {
-        uint32_t k;
-        for (k = 0; k < DSP_BLOCK_SIZE; ++k) {
-            float t = (float)(i + k) / DSP_SAMPLE_RATE;
-            buf[k] = 0.5f * (dsp_sinf(DSP_TWO_PI * 55.0f * t) +
-                             0.5f * dsp_sinf(DSP_TWO_PI * 110.0f * t) +
-                             0.25f * dsp_sinf(DSP_TWO_PI * 165.0f * t));
-        }
-        dsp_octaver_process(&oct, buf, DSP_BLOCK_SIZE);
-        for (k = 0; k < DSP_BLOCK_SIZE; ++k) {
-            CHECK(isfinite(buf[k]), "octaver A1 finite output");
-            if (fabsf(buf[k]) > peak) {
-                peak = fabsf(buf[k]);
-            }
-            out_all[i + k] = buf[k];
+    /* 1. CLEAN Sub -1 on 55 Hz (A1) -> ~27.5 Hz */
+    dsp_octaver_default_params(&p);
+    p.dry_level = 0.0f;
+    p.sub1_level = 1.0f;
+    p.sub2_level = 0.0f;
+    p.oct_up_level = 0.0f;
+    p.mode = (uint8_t)DSP_OCTAVER_MODE_CLEAN;
+    dsp_octaver_init(&oct, &p);
+    render_harmonic_tone(dry_all, 48000u, 55.0f, 0.5f);
+    memcpy(out_all, dry_all, sizeof(out_all));
+    for (i = 0u; i < 48000u; i += DSP_BLOCK_SIZE) {
+        dsp_octaver_process(&oct, out_all + i, DSP_BLOCK_SIZE);
+    }
+    peak = 0.0f;
+    for (i = 0u; i < 48000u; ++i) {
+        CHECK(isfinite(out_all[i]), "octaver CLEAN A1 finite");
+        if (fabsf(out_all[i]) > peak) {
+            peak = fabsf(out_all[i]);
         }
     }
-    f0_sub1_a1 = count_rising_zc_hz(out_all, 24000u, 48000u);
-    CHECK(f0_sub1_a1 >= 26.0f && f0_sub1_a1 <= 29.0f, "octaver A1 Sub -1 near 27.5 Hz");
-    CHECK(peak <= 0.99f, "octaver peak below 0.99");
+    f0_meas = estimate_autocorr_hz(out_all, 24000u, 48000u, 15.0f, 200.0f);
+    CHECK(f0_meas >= 26.0f && f0_meas <= 29.0f, "octaver CLEAN A1 Sub -1 near 27.5 Hz");
+    CHECK(peak <= 0.99f, "octaver CLEAN A1 peak <= 0.99");
 
-    /* 2. 41.2 Hz (E1) with harmonics -> Sub -1 (~20.6 Hz) */
-    dsp_octaver_init(&oct, 0.0f, 1.0f, 0.0f, 280.0f);
-    for (i = 0; i < 48000u; i += DSP_BLOCK_SIZE) {
-        uint32_t k;
-        for (k = 0; k < DSP_BLOCK_SIZE; ++k) {
-            float t = (float)(i + k) / DSP_SAMPLE_RATE;
-            buf[k] = 0.5f * (dsp_sinf(DSP_TWO_PI * 41.2f * t) +
-                             0.5f * dsp_sinf(DSP_TWO_PI * 82.4f * t) +
-                             0.25f * dsp_sinf(DSP_TWO_PI * 123.6f * t));
-        }
-        dsp_octaver_process(&oct, buf, DSP_BLOCK_SIZE);
-        memcpy(out_all + i, buf, sizeof(buf));
+    /* 2. VINTAGE Sub -1 on 55 Hz (A1) -> ~27.5 Hz */
+    p.mode = (uint8_t)DSP_OCTAVER_MODE_VINTAGE;
+    dsp_octaver_init(&oct, &p);
+    memcpy(out_all, dry_all, sizeof(out_all));
+    for (i = 0u; i < 48000u; i += DSP_BLOCK_SIZE) {
+        dsp_octaver_process(&oct, out_all + i, DSP_BLOCK_SIZE);
     }
-    f0_sub1_e1 = count_rising_zc_hz(out_all, 24000u, 48000u);
-    CHECK(f0_sub1_e1 >= 19.0f && f0_sub1_e1 <= 22.0f, "octaver E1 Sub -1 near 20.6 Hz");
+    f0_meas = estimate_autocorr_hz(out_all, 24000u, 48000u, 15.0f, 200.0f);
+    CHECK(f0_meas >= 26.0f && f0_meas <= 29.0f, "octaver VINTAGE A1 Sub -1 near 27.5 Hz");
 
-    /* 3. 55 Hz (A1) -> Sub -2 (~13.75 Hz) */
-    dsp_octaver_init(&oct, 0.0f, 0.0f, 1.0f, 220.0f);
-    for (i = 0; i < 48000u; i += DSP_BLOCK_SIZE) {
-        uint32_t k;
-        for (k = 0; k < DSP_BLOCK_SIZE; ++k) {
-            float t = (float)(i + k) / DSP_SAMPLE_RATE;
-            buf[k] = 0.5f * dsp_sinf(DSP_TWO_PI * 55.0f * t);
-        }
-        dsp_octaver_process(&oct, buf, DSP_BLOCK_SIZE);
-        memcpy(out_all + i, buf, sizeof(buf));
+    /* 3. CLEAN & VINTAGE Sub -1 on 41.2 Hz (E1) -> ~20.6 Hz */
+    render_harmonic_tone(dry_all, 48000u, 41.2f, 0.5f);
+    p.mode = (uint8_t)DSP_OCTAVER_MODE_CLEAN;
+    dsp_octaver_init(&oct, &p);
+    memcpy(out_all, dry_all, sizeof(out_all));
+    for (i = 0u; i < 48000u; i += DSP_BLOCK_SIZE) {
+        dsp_octaver_process(&oct, out_all + i, DSP_BLOCK_SIZE);
     }
-    f0_sub2_a1 = count_rising_zc_hz(out_all, 24000u, 48000u);
-    CHECK(f0_sub2_a1 >= 12.5f && f0_sub2_a1 <= 15.0f, "octaver A1 Sub -2 near 13.75 Hz");
+    f0_meas = estimate_autocorr_hz(out_all, 24000u, 48000u, 12.0f, 200.0f);
+    CHECK(f0_meas >= 19.0f && f0_meas <= 22.0f, "octaver CLEAN E1 Sub -1 near 20.6 Hz");
 
-    /* 4. NaN/Inf safety */
+    p.mode = (uint8_t)DSP_OCTAVER_MODE_VINTAGE;
+    dsp_octaver_init(&oct, &p);
+    memcpy(out_all, dry_all, sizeof(out_all));
+    for (i = 0u; i < 48000u; i += DSP_BLOCK_SIZE) {
+        dsp_octaver_process(&oct, out_all + i, DSP_BLOCK_SIZE);
+    }
+    f0_meas = estimate_autocorr_hz(out_all, 24000u, 48000u, 12.0f, 200.0f);
+    CHECK(f0_meas >= 19.0f && f0_meas <= 22.0f, "octaver VINTAGE E1 Sub -1 near 20.6 Hz");
+
+    /* 4. Oct +1 solo (WSOLA) on 55 Hz (A1) -> ~110.0 Hz */
+    render_harmonic_tone(dry_all, 48000u, 55.0f, 0.5f);
+    dsp_octaver_default_params(&p);
+    p.dry_level = 0.0f;
+    p.sub1_level = 0.0f;
+    p.sub2_level = 0.0f;
+    p.oct_up_level = 1.0f;
+    p.mode = (uint8_t)DSP_OCTAVER_MODE_CLEAN;
+    p.tone_hz = 5500.0f;
+    dsp_octaver_init(&oct, &p);
+    memcpy(out_all, dry_all, sizeof(out_all));
+    for (i = 0u; i < 48000u; i += DSP_BLOCK_SIZE) {
+        dsp_octaver_process(&oct, out_all + i, DSP_BLOCK_SIZE);
+    }
+    peak = 0.0f;
+    for (i = 0u; i < 48000u; ++i) {
+        CHECK(isfinite(out_all[i]), "octaver Oct +1 finite");
+        if (fabsf(out_all[i]) > peak) {
+            peak = fabsf(out_all[i]);
+        }
+    }
+    f0_meas = estimate_autocorr_hz(out_all, 24000u, 48000u, 30.0f, 300.0f);
+    CHECK(f0_meas >= 105.0f && f0_meas <= 115.0f, "octaver Oct +1 A1 tracks near 110 Hz");
+    CHECK(peak <= 0.99f, "octaver Oct +1 peak <= 0.99");
+
+    /* 5. Sub -2 on 55 Hz (A1) -> ~13.75 Hz */
+    dsp_octaver_default_params(&p);
+    p.dry_level = 0.0f;
+    p.sub1_level = 0.0f;
+    p.sub2_level = 1.0f;
+    p.oct_up_level = 0.0f;
+    p.mode = (uint8_t)DSP_OCTAVER_MODE_VINTAGE;
+    dsp_octaver_init(&oct, &p);
+    for (i = 0u; i < 48000u; ++i) {
+        dry_all[i] = 0.5f * dsp_sinf(DSP_TWO_PI * 55.0f * ((float)i / DSP_SAMPLE_RATE));
+    }
+    memcpy(out_all, dry_all, sizeof(out_all));
+    for (i = 0u; i < 48000u; i += DSP_BLOCK_SIZE) {
+        dsp_octaver_process(&oct, out_all + i, DSP_BLOCK_SIZE);
+    }
+    f0_meas = estimate_autocorr_hz(out_all, 24000u, 48000u, 10.0f, 100.0f);
+    CHECK(f0_meas >= 12.5f && f0_meas <= 15.0f, "octaver A1 Sub -2 near 13.75 Hz");
+
+    /* 6. NaN/Inf safety across all voices */
     {
         union {
             uint32_t u;
             float f;
         } nan_v, inf_v;
+        float buf[DSP_BLOCK_SIZE];
         nan_v.u = 0x7FC00000u;
         inf_v.u = 0x7F800000u;
-        dsp_octaver_init(&oct, 0.5f, 1.0f, 0.5f, 280.0f);
-        for (i = 0; i < DSP_BLOCK_SIZE; ++i) {
+        p.dry_level = 0.75f;
+        p.sub1_level = 0.55f;
+        p.sub2_level = 0.35f;
+        p.oct_up_level = 0.55f;
+        p.mode = (uint8_t)DSP_OCTAVER_MODE_VINTAGE;
+        dsp_octaver_init(&oct, &p);
+        for (i = 0u; i < DSP_BLOCK_SIZE; ++i) {
             buf[i] = (i & 1u) ? nan_v.f : inf_v.f;
         }
         dsp_octaver_process(&oct, buf, DSP_BLOCK_SIZE);
-        for (i = 0; i < DSP_BLOCK_SIZE; ++i) {
-            CHECK(isfinite(buf[i]), "octaver sanitizes NaN/Inf input");
+        for (i = 0u; i < DSP_BLOCK_SIZE; ++i) {
+            CHECK(isfinite(buf[i]), "octaver sanitizes NaN/Inf across all voices");
         }
     }
 }

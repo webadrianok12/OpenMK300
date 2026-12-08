@@ -33,8 +33,68 @@ static int configure_preset(DspChain *chain, const char *preset) {
         return 0;
     }
     if (strcmp(preset, "octaver") == 0) {
+        dsp_octaver_params_t p;
+        dsp_octaver_default_params(&p);
+        p.dry_level = 0.8f;
+        p.sub1_level = 0.7f;
+        p.sub2_level = 0.0f;
+        p.oct_up_level = 0.0f;
+        p.mode = (uint8_t)DSP_OCTAVER_MODE_CLEAN;
+        p.tone_hz = 5500.0f;
         chain->slots[0].type = DSP_SLOT_SUB_OCTAVER;
-        dsp_octaver_init(&chain->slots[0].params.octaver, 0.0f, 1.0f, 0.0f, 280.0f);
+        dsp_octaver_init(&chain->slots[0].params.octaver, &p);
+        return 0;
+    }
+    if (strcmp(preset, "octaver_vintage") == 0) {
+        dsp_octaver_params_t p;
+        dsp_octaver_default_params(&p);
+        p.dry_level = 0.8f;
+        p.sub1_level = 0.7f;
+        p.sub2_level = 0.0f;
+        p.oct_up_level = 0.0f;
+        p.mode = (uint8_t)DSP_OCTAVER_MODE_VINTAGE;
+        p.tone_hz = 5500.0f;
+        chain->slots[0].type = DSP_SLOT_SUB_OCTAVER;
+        dsp_octaver_init(&chain->slots[0].params.octaver, &p);
+        return 0;
+    }
+    if (strcmp(preset, "octaver_up") == 0) {
+        dsp_octaver_params_t p;
+        dsp_octaver_default_params(&p);
+        p.dry_level = 0.5f;
+        p.sub1_level = 0.0f;
+        p.sub2_level = 0.0f;
+        p.oct_up_level = 0.8f;
+        p.mode = (uint8_t)DSP_OCTAVER_MODE_CLEAN;
+        p.tone_hz = 5500.0f;
+        chain->slots[0].type = DSP_SLOT_SUB_OCTAVER;
+        dsp_octaver_init(&chain->slots[0].params.octaver, &p);
+        return 0;
+    }
+    if (strcmp(preset, "octaver_oc5") == 0) {
+        dsp_octaver_params_t p;
+        dsp_octaver_default_params(&p);
+        p.dry_level = 0.75f;
+        p.sub1_level = 0.55f;
+        p.sub2_level = 0.0f;
+        p.oct_up_level = 0.55f;
+        p.mode = (uint8_t)DSP_OCTAVER_MODE_CLEAN;
+        p.tone_hz = 5500.0f;
+        chain->slots[0].type = DSP_SLOT_SUB_OCTAVER;
+        dsp_octaver_init(&chain->slots[0].params.octaver, &p);
+        return 0;
+    }
+    if (strcmp(preset, "octaver_up_solo") == 0) {
+        dsp_octaver_params_t p;
+        dsp_octaver_default_params(&p);
+        p.dry_level = 0.0f;
+        p.sub1_level = 0.0f;
+        p.sub2_level = 0.0f;
+        p.oct_up_level = 1.0f;
+        p.mode = (uint8_t)DSP_OCTAVER_MODE_CLEAN;
+        p.tone_hz = 5500.0f;
+        chain->slots[0].type = DSP_SLOT_SUB_OCTAVER;
+        dsp_octaver_init(&chain->slots[0].params.octaver, &p);
         return 0;
     }
     return -1;

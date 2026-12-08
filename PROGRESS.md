@@ -5,9 +5,15 @@
 ## Estado Atual
 - **Fase ativa:** Fase 2 — Motor DSP Livre em C99 `pi32v2`-ready
 - **Última demanda concluída:** `DSP-05`
-- **Bloqueios abertos:** Portão `[HITL]` `DSP-05` — aguardando audição humana de `out/octaver_a1.wav` (`fixtures/bass_real.wav` ausente); portão `[HITL]` `HW-02` também adiado aguardando fotos da PCB
+- **Bloqueios abertos:** Portão `[HITL]` `DSP-05` — aguardando audição humana dos 3 arquivos OC-5 (`out/octaver_a1.wav`, `out/octaver_up_a1.wav`, `out/octaver_oc5_full.wav`; `fixtures/bass_real.wav` ausente); portão `[HITL]` `HW-02` também adiado aguardando fotos da PCB
 
 ## Log de Iterações
+### [2026-12-08] `DSP-05` — Iteração 2/6 (Evolução OC-5)
+- **Hipótese / Ação:** Evoluído `core-dsp/include/dsp_octaver.h` e `core-dsp/src/dsp_octaver.c` para oitavador estilo Boss OC-5 (`dsp_octaver_params_t` com `dry_level`, `sub1_level`, `sub2_level`, `oct_up_level`, `mode=VINTAGE|CLEAN`, `tone_hz`) usando detector YIN 8x decimado + refinamento full-rate (38–400 Hz), motor WSOLA síncrono ao pitch com janela Hann e interpolação cúbica Hermite 4 pontos em `Oct +1` (com LPF `tone_hz=5500 Hz`) e `Sub -1` (`CLEAN`), e modo `VINTAGE` com LPF de 4ª ordem rastreado (`2.2*f_sub` em 90–380 Hz via `dsp_biquad_update_lpf`) e envelope suavizado (5 ms / 70 ms). Atualizados `pc-harness` e `test_core_dsp.c`.
+- **Comando de verificação:** `./scripts/verify.sh DSP-05` + renders `octaver_up`, `octaver_oc5` e `octaver_up_solo`
+- **Resultado:** PASS (`exit 0`; `pi32v2` cross-compile + `nm`: OK 4 objetos, 0 símbolos proibidos/indefinidos; unit tests PASS incluindo `Oct +1` ~110 Hz e `Sub -1/-2`; `verify_dsp.py octaver`: `peak=0.6875`, `rms_dry=0.19775`, `rms_wet=0.21328`, `latency_ms=0.12`, `f0_dry_hz=55.05`, `f0_wet_hz=27.52`, `f0_ratio=0.5`; `octaver_up_solo`: `f0_wet_hz=110.09`, `f0_ratio=2.0`, `peak=0.5302`; bench 10s: `47 ms` [`octaver`] / `53 ms` [`octaver_oc5`] < `200 ms`).
+- **Próximo passo:** **PARAR no portão `[HITL]` (`DSP-05`)** para audição humana de `out/octaver_a1.wav`, `out/octaver_up_a1.wav` e `out/octaver_oc5_full.wav`.
+
 ### [2026-12-08] `DSP-05` — Iteração 1/6
 - **Hipótese / Ação:** Implementados `core-dsp/include/dsp_octaver.h` e `core-dsp/src/dsp_octaver.c` (`SubOctaver` estilo analógico OC-2/MXR em `f32` puro com LPF detector 2 polos 170 Hz, DC block 15 Hz, Schmitt zero-crossing com histerese adaptativa e trava de 160 amostras, flip-flop Sub -1/-2, LPF musical 2 polos e VCA controlado pelo envelope 0.4ms/10ms do sinal seco), integrados em `DspChain` e `--preset octaver`, com testes unitários (`55 Hz A1`, `41.2 Hz E1`, `Sub -2`, NaN/Inf).
 - **Comando de verificação:** `./scripts/verify.sh DSP-05`

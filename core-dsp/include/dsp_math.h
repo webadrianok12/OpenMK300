@@ -175,7 +175,7 @@ static inline void dsp_biquad_set_unity(DspBiquad *bq) {
     dsp_biquad_reset(bq);
 }
 
-static inline void dsp_biquad_set_lpf(DspBiquad *bq, float cutoff_hz, float q) {
+static inline void dsp_biquad_update_lpf(DspBiquad *bq, float cutoff_hz, float q) {
     float fc = dsp_clampf(cutoff_hz, 15.0f, 20000.0f);
     float q_safe = (q > 0.1f) ? q : 0.70710678f;
     float w0 = DSP_TWO_PI * fc / DSP_SAMPLE_RATE;
@@ -189,6 +189,10 @@ static inline void dsp_biquad_set_lpf(DspBiquad *bq, float cutoff_hz, float q) {
     bq->b2 = bq->b0;
     bq->a1 = (-2.0f * cosw) * inv_a0;
     bq->a2 = (1.0f - alpha) * inv_a0;
+}
+
+static inline void dsp_biquad_set_lpf(DspBiquad *bq, float cutoff_hz, float q) {
+    dsp_biquad_update_lpf(bq, cutoff_hz, q);
     dsp_biquad_reset(bq);
 }
 
