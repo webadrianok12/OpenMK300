@@ -96,10 +96,82 @@ static void test_chain_16_and_split_ab(void) {
     }
 }
 
+static void test_noise_gate(void) {
+    DspNoiseGate gate;
+    float buf[DSP_BLOCK_SIZE];
+    uint32_t i;
+    uint32_t blk;
+    float max_step = 0.0f;
+    float prev_gain;
+
+    dsp_gate_init(&gate, -30.0f, -40.0f, 2.0f, 30.0f, 50.0f, -60.0f);
+
+    /* 1. Low noise (-54 dBFS) stays closed */
+    for (blk = 0; blk < 10; ++blk) {
+        for (i = 0; i < DSP_BLOCK_SIZE; ++i) {
+            buf[i] = 0.002f * ((i & 1u) ? 1.0f : -1.0f);
+        }
+        dsp_gate_process(&gate, buf, DSP_BLOCK_SIZE);
+    }
+    CHECK(gate.state == DSP_GATE_CLOSED, "gate stays closed on -54 dBFS noise");
+    CHECK(fabsf(buf[DSP_BLOCK_SIZE - 1]) < 0.0001f, "gate attenuates noise floor");
+
+    /* 2. Mid signal (-35 dBFS) stays closed due to hysteresis (< -30 dB open) */
+    for (blk = 0; blk < 10; ++blk) {
+        for (i = 0; i < DSP_BLOCK_SIZE; ++i) {
+            buf[i] = 0.0178f;
+        }
+        dsp_gate_process(&gate, buf, DSP_BLOCK_SIZE);
+    }
+    CHECK(gate.state == DSP_GATE_CLOSED, "gate hysteresis keeps closed below open_db");
+
+    /* 3. Loud signal (-12 dBFS) opens smoothly without clicks */
+    prev_gain = gate.gain;
+    for (blk = 0; blk < 12; ++blk) {
+        for (i = 0; i < DSP_BLOCK_SIZE; ++i) {
+            buf[i] = 0.25f;
+        }
+        dsp_gate_process(&gate, buf, DSP_BLOCK_SIZE);
+        if (fabsf(gate.gain - prev_gain) > max_step) {
+            max_step = fabsf(gate.gain - prev_gain);
+        }
+        prev_gain = gate.gain;
+    }
+    CHECK(gate.state == DSP_GATE_OPEN, "gate opens on loud note");
+    CHECK(gate.gain > 0.9f, "gate gain approaches unity when open");
+    CHECK(max_step < 0.7f, "gate attack ramp is smooth across blocks");
+
+    /* 4. Mid signal (-35 dBFS) stays open due to hysteresis (> -40 dB close) */
+    for (blk = 0; blk < 15; ++blk) {
+        for (i = 0; i < DSP_BLOCK_SIZE; ++i) {
+            buf[i] = 0.0178f;
+        }
+        dsp_gate_process(&gate, buf, DSP_BLOCK_SIZE);
+    }
+    CHECK(gate.state == DSP_GATE_OPEN, "gate hysteresis keeps open above close_db");
+
+    /* 5. Silence enters HOLD for hold_samples before closing */
+    {
+        uint32_t hold_samples_seen = 0u;
+        for (blk = 0; blk < 80; ++blk) {
+            for (i = 0; i < DSP_BLOCK_SIZE; ++i) {
+                float s = 0.0f;
+                dsp_gate_process(&gate, &s, 1u);
+                if (gate.state == DSP_GATE_HOLD) {
+                    hold_samples_seen++;
+                }
+            }
+        }
+        CHECK(hold_samples_seen >= gate.hold_samples, "gate holds for full hold_ms before closing");
+        CHECK(gate.state == DSP_GATE_CLOSED, "gate closes after hold expires");
+    }
+}
+
 int main(void) {
     test_dsp_math();
     test_passthrough();
     test_chain_16_and_split_ab();
+    test_noise_gate();
     if (g_failures > 0) {
         fprintf(stderr, "Tests failed: %d\n", g_failures);
         return 1;

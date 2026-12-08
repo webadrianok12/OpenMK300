@@ -12,6 +12,7 @@ fi
 
 TC_DIR="tools/jieli-toolchain/jieli-linux-toolchains-20260730.1"
 PI32_CLANG="$TC_DIR/common/bin/clang"
+PI32_LD="$TC_DIR/pi32v2/bin/ld"
 PI32_NM="$TC_DIR/pi32v2/bin/nm"
 
 echo "=== [VERIFY] Demanda: $DEMAND ==="
@@ -59,6 +60,7 @@ fi
 
 mkdir -p out/pi32v2_obj
 rm -f out/pi32v2_obj/*.o
+PI32_OBJS=()
 for src in "${CORE_SRCS[@]}"; do
   obj="out/pi32v2_obj/$(basename "${src%.c}").o"
   "$PI32_CLANG" -target pi32v2 -mcpu=r3 -std=c99 -ffreestanding -fno-builtin -fno-common \
@@ -67,11 +69,13 @@ for src in "${CORE_SRCS[@]}"; do
     echo "FAIL: simbolo proibido (alloc/libc/soft-float/soft-double) detectado em $obj"
     exit 1
   fi
-  if "$PI32_NM" -u "$obj" | grep -E '^\s*U\s+'; then
-    echo "FAIL: simbolo indefinido inesperado em $obj (core-dsp deve ser 100% autocontido para pi32v2)"
-    exit 1
-  fi
+  PI32_OBJS+=("$obj")
 done
+"$PI32_LD" -r "${PI32_OBJS[@]}" -o out/pi32v2_obj/core_dsp_merged.o
+if "$PI32_NM" -u out/pi32v2_obj/core_dsp_merged.o | grep -E '^\s*U\s+'; then
+  echo "FAIL: simbolo indefinido externo detectado em core_dsp_merged.o (core-dsp deve ser 100% autocontido para pi32v2)"
+  exit 1
+fi
 echo "  pi32v2 cross-compile + nm audit: OK (${#CORE_SRCS[@]} objeto(s))"
 
 # 3. Compilacao nativa no PC, testes unitarios C99 e build do pc-harness

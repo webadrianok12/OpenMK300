@@ -22,6 +22,11 @@ static int configure_preset(DspChain *chain, const char *preset) {
         chain->slots[4].params.merge.invert_phase_b = 0u;
         return 0;
     }
+    if (strcmp(preset, "gate") == 0) {
+        chain->slots[0].type = DSP_SLOT_NOISE_GATE;
+        dsp_gate_init(&chain->slots[0].params.gate, -32.0f, -40.0f, 2.0f, 60.0f, 80.0f, -60.0f);
+        return 0;
+    }
     return -1;
 }
 

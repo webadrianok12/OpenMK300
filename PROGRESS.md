@@ -4,10 +4,16 @@
 
 ## Estado Atual
 - **Fase ativa:** Fase 2 — Motor DSP Livre em C99 `pi32v2`-ready
-- **Última demanda concluída:** `DSP-02`
+- **Última demanda concluída:** `DSP-03`
 - **Bloqueios abertos:** Portão `[HITL]` `HW-02` adiado temporariamente; loop DSP em curso até `[HITL]` `DSP-05`
 
 ## Log de Iterações
+### [2026-12-08] `DSP-03` — Iteração 1/6
+- **Hipótese / Ação:** Criados `core-dsp/include/dsp_gate.h` e `core-dsp/src/dsp_gate.c` (`NoiseGate` com histerese `open_db`/`close_db`, `hold_ms` e rampa exponencial suave), integrados em `DspChain` e `--preset gate`. Atualizado `scripts/verify.sh` para linkar `ld -r` dos `.o` `pi32v2` antes da checagem `nm -u`.
+- **Comando de verificação:** `./scripts/verify.sh DSP-03`
+- **Resultado:** PASS (`exit 0`; `pi32v2` cross-compile + `nm`: OK 2 objetos; unit tests PASS; `verify_dsp.py gate`: `peak=0.5836`, `rms_dry=0.19226`, `rms_wet=0.19214`, `latency_ms=0.0`).
+- **Próximo passo:** Iniciar `DSP-04` (bloco `Compressor`).
+
 ### [2026-12-08] `DSP-02` — Iteração 1/6
 - **Hipótese / Ação:** Motor de cadeia livre de 16 slots (`DSP_SLOT_GAIN_EQ`, `SPLIT`, `BRANCH_B`, `MERGE` com `mix_b` e `invert_phase_b`) em `dsp_chain.h`/`.c`, preset `chain_test` no `pc-harness` e testes unitários de soma/cancelamento A/B.
 - **Comando de verificação:** `./scripts/verify.sh DSP-02`

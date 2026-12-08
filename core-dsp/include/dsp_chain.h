@@ -1,6 +1,7 @@
 #ifndef DSP_CHAIN_H
 #define DSP_CHAIN_H
 
+#include "dsp_gate.h"
 #include "dsp_math.h"
 #include "dsp_types.h"
 
@@ -33,6 +34,7 @@ typedef struct {
     bool bypassed;
     union {
         DspGainEq gain_eq;
+        DspNoiseGate gate;
         DspMergeParams merge;
     } params;
 } DspSlot;
