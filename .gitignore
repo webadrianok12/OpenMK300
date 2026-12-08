@@ -22,3 +22,7 @@ firmware_dump/*.dump
 
 # Toolchains de terceiros (instaladas localmente em tools/)
 tools/
+
+# Web Editor (Node/Vite)
+web-editor/node_modules/
+web-editor/dist/

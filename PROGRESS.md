@@ -3,11 +3,17 @@
 > Mantenha este arquivo enxuto e factual. Registre apenas decisões, métricas reais e bloqueios para evitar context-rot entre sessões.
 
 ## Estado Atual
-- **Fase ativa:** Fase 2 — Motor DSP Livre em C99 `pi32v2`-ready
-- **Última demanda concluída:** `DSP-11` (motor DSP Fase 2 `DSP-01`..`DSP-11` concluído)
-- **Bloqueios abertos:** Portão `[HITL]` `HW-02` adiado aguardando fotos da PCB; próxima demanda `UI-01` (`[HITL]` LVGL/SDL2) ou `WEB-01` aguardando comando
+- **Fase ativa:** Fase 2.5 — Editor Web (Substituto do M-EFCS)
+- **Última demanda concluída:** `WEB-01` (base `web-editor/` estilo Anagram + SysEx 7-bit/CRC-16 + `MockTransport`)
+- **Bloqueios abertos:** Portão `[HITL]` `HW-02` adiado aguardando fotos da PCB; aguardando comando para `WEB-02` (`[HITL]`)
 
 ## Log de Iterações
+### [2026-12-08] `WEB-01` — Iteração 1/6
+- **Hipótese / Ação:** Criada a base do Editor Web em `web-editor/` (Vite + TypeScript + CSS escuro minimalista inspirado no Darkglass Anagram): protocolo SysEx 7-bit (`0xF0 0x7D 0x4D 0x4B ... 0xF7`) com CRC-16/CCITT-FALSE em `src/protocol/{crc16.ts,sysex7bit.ts,messages.ts}`, camada `TransportAdapter` com `MockTransport` (ativo por padrão offline), `WebMidiTransport` e `WebSerialTransport` em `src/transport/`, cadeia livre de 16 slots + Split/Merge paralelo A/B + 4 cenas em `src/model/{dspSchema.ts,chainState.ts}`, validadores Tone3000 (`.nam` Lite/Feather/Nano e `.wav` IR 48 kHz) em `src/model/tone3000Validators.ts`, e UI contextual com disparo `PARAM_SET_LIVE` em `src/main.ts` e `src/styles.css`. `core-dsp/` e `fw-mk300/` intactos.
+- **Comando de verificação:** `cd web-editor && npm run test && npm run build`
+- **Resultado:** PASS (`exit 0`; `vitest run`: 2 arquivos, 11/11 testes PASS em 368 ms; `tsc --noEmit && vite build`: `dist/index.html` 0.41 kB, `dist/assets/*.css` 10.19 kB, `dist/assets/*.js` 33.51 kB em 189 ms).
+- **Próximo passo:** **PARAR** antes de `WEB-02` conforme escopo travado de `WEB-01`.
+
 ### [2026-12-08] `DSP-11` — Iteração 1/6
 - **Hipótese / Ação:** Incorporado `miniaudio.h` em `pc-harness/third_party/miniaudio.h` e criados `pc-harness/src/live_audio.h` e `pc-harness/src/live_audio.c` com stream duplex em tempo real (`48000 Hz`, buffer configurável `--buffer 64`, `--list-devices`, `--in-dev`, `--out-dev`, `--preset`, `--nam`, `--ir`, `--duration`, `--dummy`), comunicação *lock-free* via `__atomic_*` entre thread de áudio e TUI CLI (~18 Hz) exibindo afinador (`DspTuner`), medidores dBFS/clip/CPU e cadeia ativa (`live_rig`: `Gate -> Comp -> OC-5 -> Pitch -> Synth -> AmpNAM -> CabIR -> Tuner`) com atalhos ao vivo (`1`..`9` bypass, `t` tuner mute, `p` trocar preset, `n` recarregar, `q` sair).
 - **Comando de verificação:** `./scripts/verify.sh DSP-11`

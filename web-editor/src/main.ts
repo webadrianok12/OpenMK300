@@ -1,0 +1,783 @@
+import './styles.css';
+import {
+  ADDABLE_BLOCK_TYPES,
+  BLOCK_DEFINITIONS,
+  type BlockType,
+  defaultParamsForBlock,
+} from './model/dspSchema.ts';
+import {
+  createDefaultChain,
+  createDefaultScenes,
+  getParamIndex,
+  normalizeLanes,
+  reorderSlots,
+  type SceneSnapshot,
+  type SlotState,
+  toggleParallelSplit,
+  validateChain,
+} from './model/chainState.ts';
+import {
+  type NamValidationResult,
+  validateNamJson,
+  validateWavIr,
+  type WavIrValidationResult,
+} from './model/tone3000Validators.ts';
+import {
+  buildParamSetLiveFrame,
+  buildSceneSelectFrame,
+  buildSlotBypassFrame,
+  buildSlotReorderFrame,
+  buildSlotSetTypeFrame,
+  MsgType,
+  msgTypeName,
+} from './protocol/messages.ts';
+import { decodeSysExFrame, encodeSysExFrame } from './protocol/sysex7bit.ts';
+import { MockTransport } from './transport/MockTransport.ts';
+import type {
+  TransportAdapter,
+  TransportKind,
+  TransportStatus,
+} from './transport/TransportAdapter.ts';
+import { WebMidiTransport } from './transport/WebMidiTransport.ts';
+import { WebSerialTransport } from './transport/WebSerialTransport.ts';
+
+interface AppState {
+  slots: SlotState[];
+  scenes: SceneSnapshot[];
+  activeScene: number;
+  selectedSlotIndex: number;
+  transportKind: TransportKind;
+  transportStatus: TransportStatus;
+  transportDetail: string;
+  seq: number;
+  showLog: boolean;
+  logs: string[];
+  namResult: NamValidationResult | null;
+  irResult: WavIrValidationResult | null;
+  dragFromIndex: number | null;
+}
+
+const transports: Record<TransportKind, TransportAdapter> = {
+  mock: new MockTransport(),
+  webmidi: new WebMidiTransport(),
+  webserial: new WebSerialTransport(),
+};
+
+const initialSlots = createDefaultChain();
+const state: AppState = {
+  slots: initialSlots,
+  scenes: createDefaultScenes(initialSlots),
+  activeScene: 0,
+  selectedSlotIndex: 7, // AmpNAM selected by default
+  transportKind: 'mock',
+  transportStatus: 'disconnected',
+  transportDetail: 'Initializing...',
+  seq: 1,
+  showLog: false,
+  logs: [],
+  namResult: null,
+  irResult: null,
+  dragFromIndex: null,
+};
+
+let activeTransport: TransportAdapter = transports.mock;
+let unsubMsg: (() => void) | null = null;
+let unsubStatus: (() => void) | null = null;
+
+function pushLog(dir: 'TX' | 'RX' | 'SYS', text: string): void {
+  const ts = new Date().toLocaleTimeString('en-US', { hour12: false });
+  state.logs.unshift(`[${ts}] ${dir} ${text}`);
+  if (state.logs.length > 40) state.logs.length = 40;
+}
+
+function nextSeq(): number {
+  const s = state.seq;
+  state.seq = (state.seq + 1) & 0xff;
+  return s;
+}
+
+async function sendFrame(frame: Uint8Array, label: string): Promise<void> {
+  if (activeTransport.getStatus() !== 'connected') return;
+  try {
+    pushLog('TX', `${label} (${frame.length}B)`);
+    await activeTransport.send(frame);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Send failed';
+    pushLog('SYS', `ERR: ${msg}`);
+  }
+}
+
+async function connectTransport(kind: TransportKind): Promise<void> {
+  unsubMsg?.();
+  unsubStatus?.();
+  if (activeTransport.getStatus() === 'connected') {
+    await activeTransport.disconnect();
+  }
+
+  state.transportKind = kind;
+  activeTransport = transports[kind];
+
+  unsubStatus = activeTransport.onStatus((status, detail) => {
+    state.transportStatus = status;
+    state.transportDetail = detail ?? status;
+    render();
+  });
+
+  unsubMsg = activeTransport.onMessage((frame) => {
+    try {
+      const dec = decodeSysExFrame(frame);
+      pushLog('RX', `${msgTypeName(dec.msgType)} seq=${dec.seq}`);
+    } catch {
+      pushLog('RX', `RAW (${frame.length}B)`);
+    }
+    if (state.showLog) render();
+  });
+
+  try {
+    await activeTransport.connect();
+    await sendFrame(encodeSysExFrame(MsgType.PING, nextSeq()), 'PING');
+  } catch {
+    // Error status already handled by onStatus
+  }
+  render();
+}
+
+function selectScene(sceneIndex: number): void {
+  state.activeScene = sceneIndex;
+  const scene = state.scenes[sceneIndex];
+  if (scene) {
+    state.slots = state.slots.map((slot) => ({
+      ...slot,
+      bypassed: scene.bypassedBySlotId[slot.id] ?? slot.bypassed,
+    }));
+  }
+  void sendFrame(buildSceneSelectFrame(nextSeq(), sceneIndex), `SCENE_SELECT(${sceneIndex + 1})`);
+  render();
+}
+
+function toggleBypass(slotIndex: number): void {
+  const slot = state.slots[slotIndex];
+  if (!slot || slot.type === 'empty') return;
+  slot.bypassed = !slot.bypassed;
+  const scene = state.scenes[state.activeScene];
+  if (scene) {
+    scene.bypassedBySlotId[slot.id] = slot.bypassed;
+  }
+  void sendFrame(
+    buildSlotBypassFrame(nextSeq(), slotIndex, slot.bypassed),
+    `SLOT_BYPASS(slot=${slotIndex + 1}, ${slot.bypassed ? 'OFF' : 'ON'})`,
+  );
+  render();
+}
+
+function moveSlot(fromIndex: number, toIndex: number): void {
+  if (fromIndex === toIndex) return;
+  state.slots = reorderSlots(state.slots, fromIndex, toIndex);
+  if (state.selectedSlotIndex === fromIndex) {
+    state.selectedSlotIndex = toIndex;
+  }
+  void sendFrame(
+    buildSlotReorderFrame(nextSeq(), fromIndex, toIndex),
+    `SLOT_REORDER(${fromIndex + 1} -> ${toIndex + 1})`,
+  );
+  render();
+}
+
+function setSlotBlockType(slotIndex: number, newType: BlockType): void {
+  const slot = state.slots[slotIndex];
+  if (!slot) return;
+  slot.type = newType;
+  slot.bypassed = false;
+  slot.params = defaultParamsForBlock(newType);
+  const def = BLOCK_DEFINITIONS[newType];
+  void sendFrame(
+    buildSlotSetTypeFrame(nextSeq(), slotIndex, def.typeId),
+    `SLOT_SET_TYPE(slot=${slotIndex + 1}, ${def.shortName})`,
+  );
+  render();
+}
+
+function toggleSlotLane(slotIndex: number): void {
+  const slot = state.slots[slotIndex];
+  if (!slot) return;
+  slot.lane = slot.lane === 'B' ? 'A' : 'B';
+  state.slots = normalizeLanes(state.slots);
+  render();
+}
+
+function updateLiveParam(slotIndex: number, key: string, value: number): void {
+  const slot = state.slots[slotIndex];
+  if (!slot) return;
+  slot.params[key] = value;
+  const paramIndex = getParamIndex(slot.type, key);
+  if (paramIndex >= 0) {
+    void sendFrame(
+      buildParamSetLiveFrame(nextSeq(), slotIndex, paramIndex, value),
+      `PARAM_SET_LIVE(slot=${slotIndex + 1}, ${key}=${value})`,
+    );
+  }
+}
+
+function formatParamValue(val: number, unit: string): string {
+  const rounded = Number.isInteger(val) ? String(val) : val.toFixed(1);
+  return unit ? `${rounded} ${unit}` : rounded;
+}
+
+function createSlotCard(slot: SlotState, index: number, inParallel: boolean): HTMLElement {
+  const def = BLOCK_DEFINITIONS[slot.type];
+  const card = document.createElement('div');
+  card.className = 'slot-card';
+  if (index === state.selectedSlotIndex) card.classList.add('selected');
+  if (slot.bypassed) card.classList.add('bypassed');
+  if (slot.type === 'empty') card.classList.add('empty');
+  card.style.setProperty('--slot-accent', def.accent);
+  card.draggable = true;
+  card.dataset.index = String(index);
+
+  const top = document.createElement('div');
+  top.className = 'slot-top';
+
+  const num = document.createElement('span');
+  num.className = 'slot-num';
+  num.textContent = String(index + 1).padStart(2, '0');
+
+  const led = document.createElement('button');
+  led.type = 'button';
+  led.className = 'slot-led';
+  led.title = slot.bypassed ? 'Enable block' : 'Bypass block';
+  led.setAttribute('aria-label', `Toggle bypass for slot ${index + 1} ${def.shortName}`);
+  led.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleBypass(index);
+  });
+
+  top.append(num, led);
+
+  const name = document.createElement('div');
+  name.className = 'slot-name';
+  name.textContent = slot.type === 'empty' ? '+ Add' : def.shortName;
+
+  const sub = document.createElement('div');
+  sub.className = 'slot-sub';
+  if (slot.type === 'empty') {
+    sub.textContent = 'Empty';
+  } else if (inParallel) {
+    sub.textContent = `Path ${slot.lane}`;
+  } else {
+    sub.textContent = slot.bypassed ? 'Bypassed' : 'Active';
+  }
+
+  card.append(top, name, sub);
+
+  card.addEventListener('click', () => {
+    state.selectedSlotIndex = index;
+    render();
+  });
+
+  card.addEventListener('dragstart', (e) => {
+    state.dragFromIndex = index;
+    if (e.dataTransfer) {
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', String(index));
+    }
+  });
+
+  card.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    card.classList.add('drag-over');
+  });
+
+  card.addEventListener('dragleave', () => {
+    card.classList.remove('drag-over');
+  });
+
+  card.addEventListener('drop', (e) => {
+    e.preventDefault();
+    card.classList.remove('drag-over');
+    if (state.dragFromIndex !== null && state.dragFromIndex !== index) {
+      moveSlot(state.dragFromIndex, index);
+    }
+    state.dragFromIndex = null;
+  });
+
+  return card;
+}
+
+function renderChainSection(): HTMLElement {
+  const panel = document.createElement('section');
+  panel.className = 'chain-panel';
+
+  const validation = validateChain(state.slots);
+
+  const header = document.createElement('div');
+  header.className = 'panel-header';
+
+  const title = document.createElement('span');
+  title.className = 'panel-title';
+  title.textContent = 'Signal Chain · 16 Slots';
+
+  const meta = document.createElement('div');
+  meta.className = 'chain-meta';
+
+  const splitBtn = document.createElement('button');
+  splitBtn.type = 'button';
+  splitBtn.className = `ghost-btn ${validation.hasSplit ? 'active' : ''}`;
+  splitBtn.textContent = validation.hasSplit ? 'Parallel A/B: ON' : 'Parallel A/B: OFF';
+  splitBtn.addEventListener('click', () => {
+    state.slots = toggleParallelSplit(state.slots);
+    render();
+  });
+
+  meta.append(splitBtn);
+  header.append(title, meta);
+
+  const track = document.createElement('div');
+  track.className = 'chain-track';
+
+  if (validation.hasSplit) {
+    const { splitIndex, mergeIndex } = validation;
+    for (let i = 0; i <= splitIndex; i++) {
+      track.append(createSlotCard(state.slots[i], i, false));
+    }
+
+    const parallelGroup = document.createElement('div');
+    parallelGroup.className = 'parallel-group';
+
+    const laneA = document.createElement('div');
+    laneA.className = 'parallel-lane';
+    const tagA = document.createElement('span');
+    tagA.className = 'lane-tag';
+    tagA.textContent = 'A';
+    laneA.append(tagA);
+
+    const laneB = document.createElement('div');
+    laneB.className = 'parallel-lane';
+    const tagB = document.createElement('span');
+    tagB.className = 'lane-tag';
+    tagB.textContent = 'B';
+    laneB.append(tagB);
+
+    let countA = 0;
+    let countB = 0;
+    for (let i = splitIndex + 1; i < mergeIndex; i++) {
+      const slot = state.slots[i];
+      if (slot.lane === 'B') {
+        laneB.append(createSlotCard(slot, i, true));
+        countB++;
+      } else {
+        laneA.append(createSlotCard(slot, i, true));
+        countA++;
+      }
+    }
+
+    if (countA === 0) {
+      const emptyA = document.createElement('span');
+      emptyA.className = 'lane-empty';
+      emptyA.textContent = 'Direct A';
+      laneA.append(emptyA);
+    }
+    if (countB === 0) {
+      const emptyB = document.createElement('span');
+      emptyB.className = 'lane-empty';
+      emptyB.textContent = 'Direct B';
+      laneB.append(emptyB);
+    }
+
+    parallelGroup.append(laneA, laneB);
+    track.append(parallelGroup);
+
+    for (let i = mergeIndex; i < state.slots.length; i++) {
+      track.append(createSlotCard(state.slots[i], i, false));
+    }
+  } else {
+    state.slots.forEach((slot, i) => {
+      track.append(createSlotCard(slot, i, false));
+    });
+  }
+
+  panel.append(header, track);
+  return panel;
+}
+
+function renderTone3000Card(kind: 'nam' | 'ir'): HTMLElement {
+  const card = document.createElement('div');
+  card.className = 'context-card';
+
+  const row = document.createElement('div');
+  row.className = 'context-row';
+
+  const title = document.createElement('span');
+  title.className = 'panel-title';
+  title.textContent =
+    kind === 'nam'
+      ? 'Tone3000 NAM Loader (Lite / Feather / Nano)'
+      : 'Tone3000 Cab IR Loader (48 kHz Mono WAV)';
+
+  const label = document.createElement('label');
+  label.className = 'file-drop-label';
+  label.textContent = kind === 'nam' ? 'Validate .nam File' : 'Validate .wav IR';
+
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = kind === 'nam' ? '.nam,.json' : '.wav';
+  input.addEventListener('change', async () => {
+    const file = input.files?.[0];
+    if (!file) return;
+    if (kind === 'nam') {
+      const text = await file.text();
+      state.namResult = validateNamJson(text, file.name);
+    } else {
+      const buf = await file.arrayBuffer();
+      state.irResult = validateWavIr(buf, file.name);
+    }
+    render();
+  });
+
+  label.append(input);
+  row.append(title, label);
+  card.append(row);
+
+  if (kind === 'nam' && state.namResult) {
+    const r = state.namResult;
+    const statusRow = document.createElement('div');
+    statusRow.className = 'context-row';
+    const badge = document.createElement('span');
+    badge.className = `badge ${r.valid ? 'ok' : 'err'}`;
+    badge.textContent = r.valid
+      ? `${r.tier} · ${r.architecture} · ${r.weightCount} w (${r.budgetPct}% AC792N)`
+      : `INVALID: ${r.errors[0] ?? 'Unsupported .nam'}`;
+    const fname = document.createElement('span');
+    fname.className = 'inspector-subtitle';
+    fname.textContent = r.fileName;
+    statusRow.append(fname, badge);
+    card.append(statusRow);
+  }
+
+  if (kind === 'ir' && state.irResult) {
+    const r = state.irResult;
+    const statusRow = document.createElement('div');
+    statusRow.className = 'context-row';
+    const badge = document.createElement('span');
+    badge.className = `badge ${!r.valid ? 'err' : r.needsResample ? 'warn' : 'ok'}`;
+    badge.textContent = r.valid
+      ? `${r.sampleRate} Hz · ${r.sampleCount} smp (${r.durationMs} ms)${r.needsResample ? ' · Resample Needed' : ''}`
+      : `INVALID: ${r.errors[0] ?? 'Unsupported .wav'}`;
+    const fname = document.createElement('span');
+    fname.className = 'inspector-subtitle';
+    fname.textContent = r.fileName;
+    statusRow.append(fname, badge);
+    card.append(statusRow);
+  }
+
+  return card;
+}
+
+function renderTunerCard(slot: SlotState): HTMLElement {
+  const card = document.createElement('div');
+  card.className = 'context-card';
+  const a4 = slot.params.a4_hz ?? 440;
+  const muted = (slot.params.mute_when_active ?? 1) >= 0.5;
+
+  card.innerHTML = `
+    <div class="context-row">
+      <div class="tuner-readout">
+        <span class="tuner-note">A1</span>
+        <span class="tuner-cents">55.00 Hz · 0.0 cents · A4=${a4} Hz</span>
+      </div>
+      <span class="badge ok">${muted ? 'Output Muted' : 'Thru Active'}</span>
+    </div>
+  `;
+  return card;
+}
+
+function renderInspector(): HTMLElement {
+  const panel = document.createElement('section');
+  panel.className = 'inspector-panel';
+
+  const slotIndex = state.selectedSlotIndex;
+  const slot = state.slots[slotIndex];
+  const def = BLOCK_DEFINITIONS[slot.type];
+  const val = validateChain(state.slots);
+  const isInsideParallel =
+    val.hasSplit && slotIndex > val.splitIndex && slotIndex < val.mergeIndex;
+
+  const header = document.createElement('div');
+  header.className = 'inspector-header';
+
+  const titleGroup = document.createElement('div');
+  titleGroup.className = 'inspector-title-group';
+
+  const accentBar = document.createElement('div');
+  accentBar.className = 'inspector-accent-bar';
+  accentBar.style.background = def.accent;
+
+  const titleWrap = document.createElement('div');
+  const h2 = document.createElement('h2');
+  h2.className = 'inspector-title';
+  h2.textContent = `Slot ${String(slotIndex + 1).padStart(2, '0')} · ${def.fullName}`;
+
+  const sub = document.createElement('div');
+  sub.className = 'inspector-subtitle';
+  sub.textContent =
+    slot.type === 'empty'
+      ? 'Select a DSP block to insert into this slot'
+      : `Category: ${def.category.toUpperCase()} · Live SysEx PARAM_SET_LIVE`;
+
+  titleWrap.append(h2, sub);
+  titleGroup.append(accentBar, titleWrap);
+
+  const controls = document.createElement('div');
+  controls.className = 'inspector-controls';
+
+  if (slot.type !== 'split' && slot.type !== 'merge') {
+    const typeSelect = document.createElement('select');
+    typeSelect.className = 'block-select';
+    typeSelect.setAttribute('aria-label', 'Block type');
+    const emptyOpt = document.createElement('option');
+    emptyOpt.value = 'empty';
+    emptyOpt.textContent = 'Empty (Remove)';
+    emptyOpt.selected = slot.type === 'empty';
+    typeSelect.append(emptyOpt);
+
+    for (const bt of ADDABLE_BLOCK_TYPES) {
+      const opt = document.createElement('option');
+      opt.value = bt;
+      opt.textContent = BLOCK_DEFINITIONS[bt].fullName;
+      opt.selected = slot.type === bt;
+      typeSelect.append(opt);
+    }
+    typeSelect.addEventListener('change', () => {
+      setSlotBlockType(slotIndex, typeSelect.value as BlockType);
+    });
+    controls.append(typeSelect);
+  }
+
+  if (isInsideParallel && slot.type !== 'empty') {
+    const laneBtn = document.createElement('button');
+    laneBtn.type = 'button';
+    laneBtn.className = 'ghost-btn active';
+    laneBtn.textContent = `Lane ${slot.lane}`;
+    laneBtn.title = 'Switch between Parallel Path A and Path B';
+    laneBtn.addEventListener('click', () => toggleSlotLane(slotIndex));
+    controls.append(laneBtn);
+  }
+
+  const leftBtn = document.createElement('button');
+  leftBtn.type = 'button';
+  leftBtn.className = 'ghost-btn';
+  leftBtn.textContent = '◀';
+  leftBtn.disabled = slotIndex === 0;
+  leftBtn.title = 'Move slot left';
+  leftBtn.addEventListener('click', () => moveSlot(slotIndex, slotIndex - 1));
+
+  const rightBtn = document.createElement('button');
+  rightBtn.type = 'button';
+  rightBtn.className = 'ghost-btn';
+  rightBtn.textContent = '▶';
+  rightBtn.disabled = slotIndex === state.slots.length - 1;
+  rightBtn.title = 'Move slot right';
+  rightBtn.addEventListener('click', () => moveSlot(slotIndex, slotIndex + 1));
+
+  controls.append(leftBtn, rightBtn);
+
+  if (slot.type !== 'empty') {
+    const bypassBtn = document.createElement('button');
+    bypassBtn.type = 'button';
+    bypassBtn.className = `ghost-btn ${slot.bypassed ? '' : 'active'}`;
+    bypassBtn.textContent = slot.bypassed ? 'Bypassed' : 'Active';
+    bypassBtn.addEventListener('click', () => toggleBypass(slotIndex));
+    controls.append(bypassBtn);
+  }
+
+  header.append(titleGroup, controls);
+  panel.append(header);
+
+  if (def.params.length > 0) {
+    const grid = document.createElement('div');
+    grid.className = 'params-grid';
+
+    for (const p of def.params) {
+      const currentVal = slot.params[p.key] ?? p.defaultValue;
+      const item = document.createElement('div');
+      item.className = 'param-item';
+
+      const head = document.createElement('div');
+      head.className = 'param-head';
+
+      const lbl = document.createElement('label');
+      lbl.className = 'param-label';
+      const inputId = `param-${slot.id}-${p.key}`;
+      lbl.htmlFor = inputId;
+      lbl.textContent = p.label;
+
+      const valEl = document.createElement('span');
+      valEl.className = 'param-value';
+
+      if (p.kind === 'toggle') {
+        valEl.textContent = currentVal >= 0.5 ? 'ON' : 'OFF';
+        head.append(lbl, valEl);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.id = inputId;
+        btn.className = `ghost-btn ${currentVal >= 0.5 ? 'active' : ''}`;
+        btn.textContent = currentVal >= 0.5 ? 'Enabled' : 'Disabled';
+        btn.addEventListener('click', () => {
+          const next = currentVal >= 0.5 ? 0 : 1;
+          updateLiveParam(slotIndex, p.key, next);
+          render();
+        });
+        item.append(head, btn);
+      } else if (p.kind === 'select' && p.options) {
+        const selectedOpt = p.options.find((o) => o.value === currentVal);
+        valEl.textContent = selectedOpt?.label ?? String(currentVal);
+        head.append(lbl, valEl);
+        const sel = document.createElement('select');
+        sel.id = inputId;
+        sel.className = 'block-select';
+        for (const o of p.options) {
+          const opt = document.createElement('option');
+          opt.value = String(o.value);
+          opt.textContent = o.label;
+          opt.selected = o.value === currentVal;
+          sel.append(opt);
+        }
+        sel.addEventListener('change', () => {
+          updateLiveParam(slotIndex, p.key, Number(sel.value));
+          render();
+        });
+        item.append(head, sel);
+      } else {
+        valEl.textContent = formatParamValue(currentVal, p.unit);
+        head.append(lbl, valEl);
+
+        const slider = document.createElement('input');
+        slider.type = 'range';
+        slider.id = inputId;
+        slider.className = 'studio-slider';
+        slider.min = String(p.min);
+        slider.max = String(p.max);
+        slider.step = String(p.step);
+        slider.value = String(currentVal);
+        slider.setAttribute('aria-valuetext', formatParamValue(currentVal, p.unit));
+
+        const syncProgress = (val: number): void => {
+          const pct = ((val - p.min) / Math.max(1e-6, p.max - p.min)) * 100;
+          slider.style.setProperty('--slider-progress', `${pct}%`);
+          slider.style.setProperty('--slider-fill-color', def.accent);
+        };
+        syncProgress(currentVal);
+
+        slider.addEventListener('input', () => {
+          const next = Number(slider.value);
+          valEl.textContent = formatParamValue(next, p.unit);
+          slider.setAttribute('aria-valuetext', formatParamValue(next, p.unit));
+          syncProgress(next);
+          updateLiveParam(slotIndex, p.key, next);
+        });
+
+        item.append(head, slider);
+      }
+
+      grid.append(item);
+    }
+    panel.append(grid);
+  }
+
+  if (slot.type === 'amp_nam') {
+    panel.append(renderTone3000Card('nam'));
+  } else if (slot.type === 'cab_ir') {
+    panel.append(renderTone3000Card('ir'));
+  } else if (slot.type === 'tuner') {
+    panel.append(renderTunerCard(slot));
+  }
+
+  return panel;
+}
+
+function render(): void {
+  const root = document.getElementById('app');
+  if (!root) return;
+  root.innerHTML = '';
+
+  const shell = document.createElement('div');
+  shell.className = 'app-shell';
+
+  // Topbar
+  const topbar = document.createElement('header');
+  topbar.className = 'topbar';
+
+  const brand = document.createElement('div');
+  brand.className = 'brand';
+  brand.innerHTML = `
+    <span class="brand-mark">MK-300</span>
+    <span class="preset-title">Bass Modern Rig</span>
+  `;
+
+  // 4-Scene Bar
+  const sceneBar = document.createElement('nav');
+  sceneBar.className = 'scene-bar';
+  sceneBar.setAttribute('aria-label', 'Scenes');
+  state.scenes.forEach((sc, idx) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `scene-btn ${idx === state.activeScene ? 'active' : ''}`;
+    btn.textContent = `${idx + 1} · ${sc.name}`;
+    btn.addEventListener('click', () => selectScene(idx));
+    sceneBar.append(btn);
+  });
+
+  // Transport & Log Toggle
+  const actions = document.createElement('div');
+  actions.className = 'topbar-actions';
+
+  const pill = document.createElement('div');
+  pill.className = 'transport-pill';
+  pill.title = state.transportDetail;
+
+  const dot = document.createElement('span');
+  dot.className = `status-dot ${state.transportStatus}`;
+
+  const sel = document.createElement('select');
+  sel.className = 'transport-select';
+  sel.setAttribute('aria-label', 'Transport adapter');
+  (['mock', 'webmidi', 'webserial'] as TransportKind[]).forEach((k) => {
+    const opt = document.createElement('option');
+    opt.value = k;
+    opt.textContent = transports[k].label;
+    opt.selected = state.transportKind === k;
+    sel.append(opt);
+  });
+  sel.addEventListener('change', () => {
+    void connectTransport(sel.value as TransportKind);
+  });
+
+  pill.append(dot, sel);
+
+  const logBtn = document.createElement('button');
+  logBtn.type = 'button';
+  logBtn.className = `ghost-btn ${state.showLog ? 'active' : ''}`;
+  logBtn.textContent = 'SysEx Log';
+  logBtn.addEventListener('click', () => {
+    state.showLog = !state.showLog;
+    render();
+  });
+
+  actions.append(pill, logBtn);
+  topbar.append(brand, sceneBar, actions);
+
+  shell.append(topbar, renderChainSection(), renderInspector());
+
+  if (state.showLog) {
+    const logBox = document.createElement('aside');
+    logBox.className = 'protocol-log';
+    logBox.innerHTML =
+      state.logs.length > 0
+        ? state.logs.map((l) => `<div class="log-line">${l}</div>`).join('')
+        : '<div class="log-line">No SysEx frames yet.</div>';
+    shell.append(logBox);
+  }
+
+  root.append(shell);
+}
+
+void connectTransport('mock');

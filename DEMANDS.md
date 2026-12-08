@@ -24,6 +24,6 @@ Legenda: `[ ]` Pendente | `[~]` Em andamento | `[x]` Concluída | `[!]` Bloquead
 - [ ] `UI-01` **[HITL]** Protótipo de interface estilo **Darkglass Anagram** (visão pedalboard + zoom realista do pedal com 3 knobs alinhados aos 3 Dials físicos) em simulador LVGL/SDL2 no PC
 
 ## Fase 2.5 — Editor Web (Substituto do M-EFCS)
-- [ ] `WEB-01` Bootstrap `web-editor/` + protocolo binário/SysEx 7-bit com CRC-16 + `MockTransport` (Spec: `specs/SPEC_WEB_EDITOR.md`)
+- [x] `WEB-01` Bootstrap `web-editor/` + protocolo binário/SysEx 7-bit com CRC-16 + `MockTransport` (Spec: `specs/SPEC_WEB_EDITOR.md`)
 - [ ] `WEB-02` **[HITL]** Interface de Cadeia Livre (16 slots + drag-and-drop + Split Paralelo A/B + 4 Cenas + Zoom do Pedal + aba `GLOB`) rodando no navegador
 - [ ] `WEB-03` Gerenciador de upload `.nam` / IR `.wav` (com validação/resample 48 kHz no browser), export/import JSON e adaptadores `WebMidiTransport` / `WebSerialTransport`
