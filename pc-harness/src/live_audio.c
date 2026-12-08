@@ -1,16 +1,23 @@
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <conio.h>
+#include <io.h>
+#else
 #define _POSIX_C_SOURCE 200809L
+#include <fcntl.h>
+#include <termios.h>
+#include <time.h>
+#include <unistd.h>
+#endif
 
 #include "live_audio.h"
 
-#include <fcntl.h>
 #include <math.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <termios.h>
-#include <time.h>
-#include <unistd.h>
 
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wdouble-promotion"
@@ -76,9 +83,19 @@ static inline float atomic_load_f32(const volatile uint32_t *src) {
 }
 
 static uint64_t now_ns(void) {
+#ifdef _WIN32
+    static LARGE_INTEGER freq = {{0}};
+    LARGE_INTEGER cnt;
+    if (freq.QuadPart == 0) {
+        QueryPerformanceFrequency(&freq);
+    }
+    QueryPerformanceCounter(&cnt);
+    return (uint64_t)((cnt.QuadPart * 1000000000ULL) / (uint64_t)freq.QuadPart);
+#else
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (uint64_t)ts.tv_sec * 1000000000ULL + (uint64_t)ts.tv_nsec;
+#endif
 }
 
 static float lin_to_dbfs(float lin) {
@@ -369,10 +386,14 @@ int live_run(const LiveConfig *cfg, LiveConfigureFn configure_fn) {
     ma_device dev;
     ma_backend backends[4];
     ma_uint32 backend_count = 0;
+#ifdef _WIN32
+    int is_tty = _isatty(_fileno(stdin));
+#else
     struct termios old_tio;
     struct termios new_tio;
     int is_tty = isatty(STDIN_FILENO);
     int old_flags = 0;
+#endif
     uint64_t start_ns;
     int i;
 
@@ -448,17 +469,24 @@ int live_run(const LiveConfig *cfg, LiveConfigureFn configure_fn) {
     signal(SIGINT, handle_sigint);
 
     if (is_tty) {
+#ifdef _WIN32
+        HANDLE hOut = GetStdHandle(STD_OUTPUT_HANDLE);
+        DWORD dwMode = 0;
+        if (hOut != INVALID_HANDLE_VALUE && GetConsoleMode(hOut, &dwMode)) {
+            SetConsoleMode(hOut, dwMode | 0x0004u); /* ENABLE_VIRTUAL_TERMINAL_PROCESSING */
+        }
+#else
         tcgetattr(STDIN_FILENO, &old_tio);
         new_tio = old_tio;
         new_tio.c_lflag &= (tcflag_t)~(ICANON | ECHO);
         tcsetattr(STDIN_FILENO, TCSANOW, &new_tio);
         old_flags = fcntl(STDIN_FILENO, F_GETFL, 0);
         fcntl(STDIN_FILENO, F_SETFL, old_flags | O_NONBLOCK);
+#endif
     }
 
     start_ns = now_ns();
     while (!g_sigint_quit && !st.quit) {
-        struct timespec slp;
         if (cfg->duration_sec > 0u) {
             if ((now_ns() - start_ns) >= (uint64_t)cfg->duration_sec * 1000000000ULL) {
                 break;
@@ -467,7 +495,12 @@ int live_run(const LiveConfig *cfg, LiveConfigureFn configure_fn) {
 
         if (is_tty) {
             char ch;
+#ifdef _WIN32
+            while (_kbhit()) {
+                ch = (char)_getch();
+#else
             while (read(STDIN_FILENO, &ch, 1) == 1) {
+#endif
                 if (ch == 'q' || ch == 'Q') {
                     st.quit = 1;
                 } else if (ch >= '1' && ch <= '9') {
@@ -498,14 +531,23 @@ int live_run(const LiveConfig *cfg, LiveConfigureFn configure_fn) {
             render_tui(&st, cur_preset, is_tty);
         }
 
-        slp.tv_sec = 0;
-        slp.tv_nsec = 55000000L; /* ~18 Hz UI refresh */
-        nanosleep(&slp, NULL);
+#ifdef _WIN32
+        Sleep(55);
+#else
+        {
+            struct timespec slp;
+            slp.tv_sec = 0;
+            slp.tv_nsec = 55000000L; /* ~18 Hz UI refresh */
+            nanosleep(&slp, NULL);
+        }
+#endif
     }
 
     if (is_tty) {
+#ifndef _WIN32
         fcntl(STDIN_FILENO, F_SETFL, old_flags);
         tcsetattr(STDIN_FILENO, TCSANOW, &old_tio);
+#endif
         printf("\n");
     }
 
