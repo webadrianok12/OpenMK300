@@ -4,10 +4,16 @@
 
 ## Estado Atual
 - **Fase ativa:** Fase 1 — Descoberta de Hardware (aguardando `[HITL]` `HW-02`)
-- **Última demanda concluída:** `HW-01b`
+- **Última demanda concluída:** `HW-01c`
 - **Bloqueios abertos:** Portão `[HITL]` `HW-02` — aguardando foto da PCB e decisão Go/No-Go humana
 
 ## Log de Iterações
+### [2026-12-08] `HW-01c` — Iteração 1/6
+- **Hipótese / Ação:** Análise estática 100% *read-only* de `out/hw01b_unpacked/flash/app.bin` e `out/hw01b_unpacked/usb_hid_ota.bin` via `scripts/inspect_appbin.py` (stdlib Python) e consolidação em `docs/APPBIN_HARDWARE_CLUES.md`.
+- **Comando de verificação:** `python3 scripts/inspect_appbin.py` e `./scripts/verify.sh HW-01`
+- **Resultado:** PASS — ISA **`pi32v2` (`q32s`)** confirmada (`54` cargas 48-bit `0xffc0..0xffef` nos primeiros 4 KB de `app.bin` e `88` em `usb_hid_ota.bin`, regs `usp`/`ssp`/`reti`/`rets`, `DBG_Q32S_*`); **`WL83(AC792N)`** SDK `[wifi_video_master] tag 2024-09-24` sobre **`uC/OS`**, **dual-core** (`cpu1_run...`, `DBG_CPU0/1`), **FPU HW** (`fpu_*_err`), caches L1/L2; áudio interno `ALNK`/`AUDIO_DAC`/`AUDIO_ADC`/`TDM`/`FFT`/`EQ`/`SRC`/`wl83_usb_audio.c` (`u32(48000)` `4x`, `u32(44100)` `9x`); gráfico `LVGL` + `JLVG` + `DMA2D` + `IMB`/`PAP`; `66` caminhos `*.c/*.h` em `app.bin` + `2` em `usb_hid_ota.bin`; `0` nomes literais de codec externo, controlador LCD ou `IO_PORT*`.
+- **Próximo passo:** **PARAR no portão `[HITL]` (`HW-02`)** aguardando fotos da PCB e decisão de Go/No-Go da toolchain (`pi32v2` vs. Rust `core-dsp`).
+
 ### [2026-12-08] `HW-01b` — Iteração 1/6
 - **Hipótese / Ação:** Desempacotamento e análise estrutural 100% *read-only* de `firmware_dump/MK300.fwsc` via `scripts/unpack_jlufw.py` (stdlib Python), gravando artefatos extraídos apenas em `out/hw01b_unpacked/` e consolidando em `docs/FW_STRUCTURE_REPORT.md`.
 - **Comando de verificação:** `python3 scripts/unpack_jlufw.py firmware_dump/MK300.fwsc --out out/hw01b_unpacked` e `./scripts/verify.sh HW-01`
