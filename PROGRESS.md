@@ -4,10 +4,16 @@
 
 ## Estado Atual
 - **Fase ativa:** Fase 1 — Descoberta de Hardware (aguardando `[HITL]` `HW-02`)
-- **Última demanda concluída:** `HW-01`
+- **Última demanda concluída:** `HW-01b`
 - **Bloqueios abertos:** Portão `[HITL]` `HW-02` — aguardando foto da PCB e decisão Go/No-Go humana
 
 ## Log de Iterações
+### [2026-12-08] `HW-01b` — Iteração 1/6
+- **Hipótese / Ação:** Desempacotamento e análise estrutural 100% *read-only* de `firmware_dump/MK300.fwsc` via `scripts/unpack_jlufw.py` (stdlib Python), gravando artefatos extraídos apenas em `out/hw01b_unpacked/` e consolidando em `docs/FW_STRUCTURE_REPORT.md`.
+- **Comando de verificação:** `python3 scripts/unpack_jlufw.py firmware_dump/MK300.fwsc --out out/hw01b_unpacked` e `./scripts/verify.sh HW-01`
+- **Resultado:** PASS — Wrapper de `20` bytes removido (`stripped.ufw` = `1,359,648` B); cabeçalho `JLUFW` decodificado (`chip=AC792N`, `ver=0x22ec`, `crc=0x2e8d` MATCH); `10/10` entradas `JLUFW` com CRC-16/XMODEM MATCH usando LFSR `0x1021` (`0xFFFF` nos diretórios e `((addr>>2)^0x980F)` nos payloads); `flash.bin` interno decodificado (`isd_config.ini` `0xfc57` MATCH: `SYS_CLK=360MHz`, `SDRAM_MODE=1` [DDR1] `8M@250MHz`, `LZ4_ENABLE=0`; `app.bin` `1,298,752` B `CRC=0x5c05` MATCH, `H=7.9972->7.1195`, strings `WL83(AC792N)`, `uC/OS`, `MK300_076`, `[NAM] boot A2-Lite` e efeitos MK-300); `ota.bin` (`27,982` B) descomprimido via 10 chunks LZ4 para `usb_hid_ota.bin` (`39,200` B), revelando apenas `CRC-16` (`25x`), `KEY` 16-bit (`3x`) e `VID`/`PID` (`0` ocorrências de `RSA`/`ECDSA`/`SIGN`/`CERT`/`EFUSE`/`SHA`/`AES` no loader OTA).
+- **Próximo passo:** **PARAR no portão `[HITL]` (`HW-02`)** aguardando foto da PCB e decisão humana.
+
 ### [2026-12-08] `HW-01` — Iteração 1/6
 - **Hipótese / Ação:** Triagem estática 100% *read-only* de `firmware_dump/MK300.fwsc` via `scripts/triage_fwsc.py` (stdlib Python) e consolidação de evidências literais em `docs/FW_TRIAGE_REPORT.md`.
 - **Comando de verificação:** `./scripts/verify.sh HW-01` (com `.venv/bin` no `PATH` para geração inicial de fixtures em `fixtures/`)

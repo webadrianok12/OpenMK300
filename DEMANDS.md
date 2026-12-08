@@ -4,6 +4,7 @@ Legenda: `[ ]` Pendente | `[~]` Em andamento | `[x]` Concluída | `[!]` Bloquead
 
 ## Fase 1 — Descoberta de Hardware (Trilha B)
 - [x] `HW-01` Criar/executar script de triagem `.fwsc` sobre o firmware oficial em `firmware_dump/` e gerar `docs/FW_TRIAGE_REPORT.md` (Spec: `specs/SPEC_FASE_1.md` | Skill: `skills/fw-triage/SKILL.md`)
+- [x] `HW-01b` Análise estrutural e desempacotamento 100% *read-only* do container `JLUFW` em `firmware_dump/MK300.fwsc` (`scripts/unpack_jlufw.py` + `docs/FW_STRUCTURE_REPORT.md`)
 - [ ] `HW-02` **[HITL]** Consolidar `docs/HARDWARE.md` após foto da PCB e decisão de Go/No-Go da toolchain
 
 ## Fase 2 — Motor DSP Livre no PC (Trilha A)
