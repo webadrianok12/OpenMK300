@@ -339,7 +339,15 @@ function createSlotCard(slot: SlotState, index: number, inParallel: boolean): HT
   }
 
   const wrapper = document.createElement('div');
-  wrapper.className = 'pedal-wrapper';
+  const sizeClass =
+    slot.type === 'amp_nam'
+      ? 'size-amp'
+      : slot.type === 'cab_ir'
+        ? 'size-cab'
+        : slot.type === 'synth'
+          ? 'size-synth'
+          : 'size-pedal';
+  wrapper.className = `pedal-wrapper ${sizeClass}`;
   if (index === state.selectedSlotIndex) wrapper.classList.add('selected');
   if (slot.bypassed) wrapper.classList.add('bypassed');
   wrapper.style.setProperty('--pedal-accent', def.accent);
@@ -352,10 +360,10 @@ function createSlotCard(slot: SlotState, index: number, inParallel: boolean): HT
     wrapper.append(bypassBadge);
   }
 
-  // Transparent hit target over the footswitch & LED area of the SVG
+  // Transparent hit target over the unit's bypass control (power switch for Amp, LED for Cab, footswitch for pedals)
   const stompHit = document.createElement('button');
   stompHit.type = 'button';
-  stompHit.className = 'pedal-stomp-hit';
+  stompHit.className = `pedal-stomp-hit ${slot.type === 'amp_nam' ? 'hit-amp' : slot.type === 'cab_ir' ? 'hit-cab' : ''}`;
   stompHit.title = slot.bypassed ? `Engage ${def.shortName}` : `Bypass ${def.shortName}`;
   stompHit.setAttribute('aria-label', `Toggle bypass for ${def.shortName}`);
   stompHit.addEventListener('click', (e) => {

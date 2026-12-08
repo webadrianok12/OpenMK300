@@ -280,17 +280,38 @@ input {
   padding: 6px 10px;
 }
 
-/* Detailed SVG Pedal Wrapper */
+/* Detailed SVG Equipment Wrapper (dynamic proportions per unit type) */
 .pedal-wrapper {
   position: relative;
   z-index: 1;
-  width: 88px;
-  height: 128px;
   flex-shrink: 0;
   cursor: pointer;
   user-select: none;
-  border-radius: 13px;
+  border-radius: 11px;
   transition: transform 130ms ease, filter 140ms ease, opacity 140ms ease, box-shadow 140ms ease;
+}
+
+.pedal-wrapper.size-pedal {
+  width: 88px;
+  height: 128px;
+}
+
+.pedal-wrapper.size-amp {
+  width: 176px;
+  height: 84px;
+  border-radius: 8px;
+}
+
+.pedal-wrapper.size-cab {
+  width: 124px;
+  height: 124px;
+  border-radius: 7px;
+}
+
+.pedal-wrapper.size-synth {
+  width: 132px;
+  height: 112px;
+  border-radius: 10px;
 }
 
 .pedal-wrapper:hover {
@@ -316,8 +337,6 @@ input {
 
 .pedal-svg {
   display: block;
-  width: 88px;
-  height: 128px;
   filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.6));
 }
 
@@ -347,6 +366,25 @@ input {
   border: 0;
   cursor: pointer;
   border-radius: 999px;
+}
+
+.pedal-stomp-hit.hit-amp {
+  left: auto;
+  right: 8px;
+  top: 16px;
+  bottom: 16px;
+  width: 24px;
+  height: auto;
+  border-radius: 4px;
+}
+
+.pedal-stomp-hit.hit-cab {
+  left: auto;
+  right: 6px;
+  top: 6px;
+  bottom: auto;
+  width: 20px;
+  height: 20px;
 }
 
 .pedal-stomp-hit:focus-visible {

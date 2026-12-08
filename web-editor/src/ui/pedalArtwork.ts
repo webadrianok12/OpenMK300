@@ -332,11 +332,216 @@ function renderFootswitch(slot: SlotState, ledFill: string, ledGlow: string): st
   `;
 }
 
+export function renderAmpHeadSvg(slot: SlotState, index: number, inParallel: boolean): string {
+  const isActive = !slot.bypassed;
+  const ledFill = isActive ? '#eab308' : '#262b33';
+  const ledGlow = isActive ? '<circle cx="158" cy="24" r="7" fill="#eab308" opacity="0.32" />' : '';
+  const slotTag = inParallel
+    ? `${String(index + 1).padStart(2, '0')}·${slot.lane}`
+    : String(index + 1).padStart(2, '0');
+  const angles = computeKnobAngles(slot, 6);
+  const knobSpecs: KnobSpec[] = [
+    { x: 34, y: 54, r: 7.5, angleDeg: angles[0], amberCap: true },
+    { x: 56, y: 54, r: 7.5, angleDeg: angles[1], amberCap: false },
+    { x: 78, y: 54, r: 7.5, angleDeg: angles[2], amberCap: false },
+    { x: 100, y: 54, r: 7.5, angleDeg: angles[3], amberCap: false },
+    { x: 122, y: 54, r: 7.5, angleDeg: angles[4], amberCap: true },
+    { x: 142, y: 54, r: 6.5, angleDeg: angles[5], amberCap: false },
+  ];
+
+  return `
+    <svg class="pedal-svg pedal-svg-amp" viewBox="0 0 176 84" width="176" height="84" aria-hidden="true">
+      <defs>
+        <linearGradient id="ampGrad-${slot.id}" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#1d1e22" />
+          <stop offset="100%" stop-color="#0b0c0e" />
+        </linearGradient>
+        <linearGradient id="knobGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#4b5563" />
+          <stop offset="100%" stop-color="#111318" />
+        </linearGradient>
+        <linearGradient id="knobGradAmber" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#facc15" />
+          <stop offset="100%" stop-color="#ca8a04" />
+        </linearGradient>
+      </defs>
+
+      <!-- Side jacks aligned to vertical center (y=42) -->
+      <rect x="0" y="36" width="4" height="12" rx="1" fill="#475569" />
+      <rect x="172" y="36" width="4" height="12" rx="1" fill="#475569" />
+
+      <!-- Horizontal Amp Head Chassis -->
+      <rect x="4" y="4" width="168" height="76" rx="7" fill="url(#ampGrad-${slot.id})" stroke="#ca8a04" stroke-width="1.2" />
+      <rect x="6" y="6" width="164" height="72" rx="5.5" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="0.8" />
+
+      <!-- Markbass-inspired yellow-amber stripes (100% unbranded) -->
+      <rect x="10" y="11" width="156" height="2.5" rx="1" fill="#eab308" />
+      <rect x="10" y="32" width="136" height="2" rx="1" fill="#eab308" opacity="0.85" />
+
+      <!-- Input jack on left -->
+      <circle cx="17" cy="54" r="5" fill="#090a0c" stroke="#94a3b8" stroke-width="1.4" />
+      <circle cx="17" cy="54" r="2.2" fill="#020304" />
+
+      <!-- Clean unbranded label + slot index -->
+      <text x="14" y="25" fill="#f1f5f9" font-family="Inter, sans-serif" font-size="9.5" font-weight="700" letter-spacing="0.08em">AMP NAM</text>
+      <text x="14" y="73" fill="rgba(255,255,255,0.38)" font-family="monospace" font-size="7.5">${slotTag}</text>
+
+      <!-- 6 Preamp / EQ / Output Knobs -->
+      ${knobSpecs.map((k) => renderKnob(k, '#eab308')).join('')}
+
+      <!-- Right Pilot Jewel & Power Rocker Switch (NO footswitch) -->
+      ${ledGlow}
+      <circle cx="158" cy="24" r="3.4" fill="${ledFill}" stroke="rgba(0,0,0,0.65)" stroke-width="0.8" />
+      <rect x="152" y="42" width="12" height="20" rx="2.5" fill="#090a0c" stroke="rgba(255,255,255,0.2)" stroke-width="0.9" />
+      <rect x="154" y="${isActive ? 44 : 52}" width="8" height="8" rx="1.5" fill="${isActive ? '#eab308' : '#334155'}" />
+    </svg>
+  `;
+}
+
+export function renderCab410Svg(slot: SlotState, index: number, inParallel: boolean): string {
+  const isActive = !slot.bypassed;
+  const ledFill = isActive ? '#34d399' : '#262b33';
+  const ledGlow = isActive ? '<circle cx="112" cy="12" r="6" fill="#34d399" opacity="0.3" />' : '';
+  const slotTag = inParallel
+    ? `${String(index + 1).padStart(2, '0')}·${slot.lane}`
+    : String(index + 1).padStart(2, '0');
+
+  const speakers = [
+    { cx: 38, cy: 38 },
+    { cx: 86, cy: 38 },
+    { cx: 38, cy: 86 },
+    { cx: 86, cy: 86 },
+  ];
+
+  return `
+    <svg class="pedal-svg pedal-svg-cab" viewBox="0 0 124 124" width="124" height="124" aria-hidden="true">
+      <defs>
+        <linearGradient id="cabGrad-${slot.id}" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#1b1d22" />
+          <stop offset="100%" stop-color="#0c0d10" />
+        </linearGradient>
+        <radialGradient id="aluConeLarge" cx="40%" cy="35%" r="65%">
+          <stop offset="0%" stop-color="#f8fafc" />
+          <stop offset="55%" stop-color="#94a3b8" />
+          <stop offset="100%" stop-color="#475569" />
+        </radialGradient>
+      </defs>
+
+      <!-- Side jack connections aligned to vertical center (y=62) -->
+      <rect x="0" y="56" width="4" height="12" rx="1" fill="#475569" />
+      <rect x="120" y="56" width="4" height="12" rx="1" fill="#475569" />
+
+      <!-- Square 4x10 Cabinet Box -->
+      <rect x="4" y="4" width="116" height="116" rx="6" fill="url(#cabGrad-${slot.id})" stroke="#3f3f46" stroke-width="1.4" />
+
+      <!-- Black Corner Protectors -->
+      <path d="M 4 16 L 4 4 L 16 4 M 108 4 L 120 4 L 120 16 M 4 108 L 4 120 L 16 120 M 108 120 L 120 120 L 120 108" fill="none" stroke="#52525b" stroke-width="3" stroke-linecap="round" />
+
+      <!-- Dark Perforated Grille -->
+      <rect x="12" y="12" width="100" height="100" rx="4" fill="#08090b" stroke="rgba(255,255,255,0.12)" stroke-width="0.9" />
+
+      <!-- 4x10 Metallic Aluminum Cone Speakers (100% unbranded, NO knobs, NO footswitch) -->
+      ${speakers
+        .map(
+          (s) => `
+        <circle cx="${s.cx}" cy="${s.cy}" r="20.5" fill="#111318" stroke="#27272a" stroke-width="1" />
+        <circle cx="${s.cx}" cy="${s.cy}" r="18" fill="url(#aluConeLarge)" stroke="#334155" stroke-width="0.8" />
+        <circle cx="${s.cx}" cy="${s.cy}" r="6.2" fill="#0b0d11" />
+      `,
+        )
+        .join('')}
+
+      <!-- Discrete top-right status LED & bottom-left slot tag -->
+      ${ledGlow}
+      <circle cx="112" cy="12" r="2.8" fill="${ledFill}" stroke="rgba(0,0,0,0.7)" stroke-width="0.7" />
+      <text x="14" y="110" fill="rgba(255,255,255,0.4)" font-family="monospace" font-size="7.5">${slotTag}</text>
+    </svg>
+  `;
+}
+
+export function renderBassSynthSvg(slot: SlotState, index: number, inParallel: boolean): string {
+  const isActive = !slot.bypassed;
+  const ledFill = isActive ? '#ef4444' : '#262b33';
+  const ledGlow = isActive ? '<circle cx="66" cy="83" r="6.5" fill="#ef4444" opacity="0.32" />' : '';
+  const slotTag = inParallel
+    ? `${String(index + 1).padStart(2, '0')}·${slot.lane}`
+    : String(index + 1).padStart(2, '0');
+
+  const sliderVals = [
+    (slot.params.dry_level ?? 20) / 100,
+    (slot.params.sub_level ?? 80) / 100,
+    (slot.params.saw_level ?? 65) / 100,
+    (slot.params.square_level ?? 35) / 100,
+    (slot.params.cutoff_hz ?? 320) / 4000,
+    (slot.params.resonance ?? 48) / 95,
+    (slot.params.env_amount ?? 75) / 100,
+    (slot.params.env_decay_ms ?? 260) / 1000,
+  ];
+
+  const sliders = sliderVals
+    .map((v, i) => {
+      const x = 19 + i * 13.4;
+      const clamped = Math.max(0, Math.min(1, v));
+      const capY = 48 - clamped * 26;
+      return `
+        <line x1="${x.toFixed(1)}" y1="20" x2="${x.toFixed(1)}" y2="50" stroke="rgba(255,255,255,0.28)" stroke-width="1.5" stroke-linecap="round" />
+        <rect x="${(x - 3.2).toFixed(1)}" y="${capY.toFixed(1)}" width="6.4" height="3.6" rx="0.9" fill="#f8fafc" />
+      `;
+    })
+    .join('');
+
+  return `
+    <svg class="pedal-svg pedal-svg-synth" viewBox="0 0 132 112" width="132" height="112" aria-hidden="true">
+      <defs>
+        <linearGradient id="synthGrad-${slot.id}" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#f2f4f7" />
+          <stop offset="100%" stop-color="#d4d9e1" />
+        </linearGradient>
+        <radialGradient id="stompGradSynth" cx="35%" cy="30%" r="70%">
+          <stop offset="0%" stop-color="#94a3b8" />
+          <stop offset="55%" stop-color="#334155" />
+          <stop offset="100%" stop-color="#0f172a" />
+        </radialGradient>
+      </defs>
+
+      <!-- Side jacks aligned to vertical center (y=56) -->
+      <rect x="0" y="50" width="4" height="12" rx="1" fill="#475569" />
+      <rect x="128" y="50" width="4" height="12" rx="1" fill="#475569" />
+
+      <!-- Wider White EHX Bass Micro Synth Chassis -->
+      <rect x="4" y="4" width="124" height="104" rx="9" fill="url(#synthGrad-${slot.id})" stroke="#cbd5e1" stroke-width="1.2" />
+
+      <!-- Black Upper Faceplate + Horizontal Row of White Vertical Sliders -->
+      <rect x="10" y="10" width="112" height="46" rx="3.5" fill="#101216" stroke="#334155" stroke-width="0.9" />
+      ${sliders}
+
+      <!-- Green / Black Geometric Blocks Strip -->
+      <rect x="12" y="60" width="20" height="7" rx="1" fill="#16a34a" />
+      <rect x="34" y="60" width="20" height="7" rx="1" fill="#111827" />
+      <rect x="56" y="60" width="20" height="7" rx="1" fill="#16a34a" />
+      <rect x="78" y="60" width="20" height="7" rx="1" fill="#111827" />
+      <rect x="100" y="60" width="20" height="7" rx="1" fill="#16a34a" />
+
+      <text x="66" y="76" text-anchor="middle" fill="#1e293b" font-family="Inter, sans-serif" font-size="8.5" font-weight="700" letter-spacing="0.06em">BASS SYNTH</text>
+      <text x="14" y="101" fill="rgba(15,23,42,0.5)" font-family="monospace" font-size="7.5">${slotTag}</text>
+
+      <!-- Red LED & Central Footswitch -->
+      ${ledGlow}
+      <circle cx="66" cy="83" r="3" fill="${ledFill}" stroke="rgba(0,0,0,0.6)" stroke-width="0.8" />
+      <circle cx="66" cy="96" r="9.5" fill="rgba(0,0,0,0.42)" />
+      <circle cx="66" cy="96" r="8" fill="url(#stompGradSynth)" stroke="rgba(255,255,255,0.25)" stroke-width="0.9" />
+    </svg>
+  `;
+}
+
 export function renderPedalSvg(
   slot: SlotState,
   index: number,
   inParallel: boolean,
 ): string {
+  if (slot.type === 'amp_nam') return renderAmpHeadSvg(slot, index, inParallel);
+  if (slot.type === 'cab_ir') return renderCab410Svg(slot, index, inParallel);
+  if (slot.type === 'synth') return renderBassSynthSvg(slot, index, inParallel);
   const pal = getPalette(slot);
   const gradId = `chassis-${slot.id}-${index}`;
   const isActive = !slot.bypassed;
@@ -351,7 +556,7 @@ export function renderPedalSvg(
 
   const labelFill = pal.lightChassis ? '#1e293b' : '#f1f5f9';
   const idxFill = pal.lightChassis ? 'rgba(15,23,42,0.45)' : 'rgba(255,255,255,0.36)';
-  const labelY = slot.type === 'synth' ? 80 : 77;
+  const labelY = 77;
 
   return `
     <svg class="pedal-svg" viewBox="0 0 88 128" width="88" height="128" aria-hidden="true">
