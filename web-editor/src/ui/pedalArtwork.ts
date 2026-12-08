@@ -62,7 +62,7 @@ function getPalette(slot: SlotState): {
     case 'cab_ir':
       return { top: '#222428', bot: '#111215', accent: '#fbbf24', border: '#52525b', label: 'CAB IR' };
     case 'tuner':
-      return { top: '#14181d', bot: '#090b0e', accent: '#34d399', border: '#334155', label: 'TUNER' };
+      return { top: '#f4f6f8', bot: '#d7dce3', accent: '#009FE3', border: '#cbd5e1', label: 'POLYTUNE' };
     case 'split':
       return { top: '#14263a', bot: '#0b1521', accent: '#60a5fa', border: '#3b82f6', label: 'SPLIT' };
     case 'merge':
@@ -119,14 +119,32 @@ function renderCustomGraphic(slot: SlotState, accent: string): string {
           <circle cx="55" cy="52" r="2.5" fill="#1f2329" />
         </g>
       `;
-    case 'tuner':
-      // Curved strobe tuning arc
+    case 'tuner': {
+      // PolyTune 3 black LED matrix display: curved LED arc (red/orange edges -> green center) + dot-matrix note
+      const dots = [
+        { cx: 23, cy: 36, c: '#ef4444', on: false },
+        { cx: 28, cy: 30, c: '#f97316', on: false },
+        { cx: 35, cy: 26, c: '#22c55e', on: true },
+        { cx: 44, cy: 25, c: '#4ade80', on: true },
+        { cx: 53, cy: 26, c: '#22c55e', on: true },
+        { cx: 60, cy: 30, c: '#f97316', on: false },
+        { cx: 65, cy: 36, c: '#ef4444', on: false },
+      ];
+      const arcDots = dots
+        .map(
+          (d) =>
+            `<circle cx="${d.cx}" cy="${d.cy}" r="${d.on ? 2.1 : 1.7}" fill="${d.c}" opacity="${d.on ? 1 : 0.32}" />`,
+        )
+        .join('');
       return `
-        <rect x="18" y="22" width="52" height="36" rx="4" fill="#06080a" stroke="rgba(52,211,153,0.25)" stroke-width="0.8" />
-        <path d="M 26 42 A 18 18 0 0 1 62 42" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="2.2" stroke-linecap="round" />
-        <path d="M 38 30 A 18 18 0 0 1 50 30" fill="none" stroke="${accent}" stroke-width="2.6" stroke-linecap="round" />
-        <text x="44" y="51" text-anchor="middle" fill="#f1f5f9" font-family="monospace" font-size="11" font-weight="700">A1</text>
+        <rect x="13" y="15" width="62" height="45" rx="4.5" fill="#07090c" stroke="#334155" stroke-width="1" />
+        ${arcDots}
+        <text x="44" y="49" text-anchor="middle" fill="#4ade80" font-family="monospace" font-size="14" font-weight="700" letter-spacing="0.08em">A1</text>
+        <text x="44" y="72" text-anchor="middle" font-family="Inter, sans-serif" font-size="9.5" font-weight="800" letter-spacing="0.02em">
+          <tspan fill="#009FE3">poly</tspan><tspan fill="#1e293b">tune</tspan>
+        </text>
       `;
+    }
     case 'split':
       return `
         <path d="M 20 50 L 38 50 L 52 38 L 68 38 M 38 50 L 52 62 L 68 62" fill="none" stroke="${accent}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
@@ -233,8 +251,12 @@ export function renderPedalSvg(
       ${renderCustomGraphic(slot, pal.accent)}
 
       <!-- Pedal Nameplate -->
-      <text x="44" y="75" text-anchor="middle" fill="#f1f5f9" font-family="Inter, sans-serif" font-size="9.5" font-weight="700" letter-spacing="0.06em">${pal.label}</text>
-      <text x="14" y="117" fill="rgba(255,255,255,0.36)" font-family="monospace" font-size="7.5">${slotTag}</text>
+      ${
+        slot.type === 'tuner'
+          ? ''
+          : `<text x="44" y="75" text-anchor="middle" fill="#f1f5f9" font-family="Inter, sans-serif" font-size="9.5" font-weight="700" letter-spacing="0.06em">${pal.label}</text>`
+      }
+      <text x="14" y="117" fill="${slot.type === 'tuner' ? 'rgba(15,23,42,0.45)' : 'rgba(255,255,255,0.36)'}" font-family="monospace" font-size="7.5">${slotTag}</text>
 
       <!-- Status LED Jewel -->
       ${ledGlow}

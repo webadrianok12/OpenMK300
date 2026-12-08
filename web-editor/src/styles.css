@@ -380,12 +380,16 @@ input {
   color: var(--text-primary);
 }
 
-/* Focused, Compact Inspector Dock */
+/* Focused, Compact Hardware Console Inspector */
 .inspector-dock {
-  background: rgba(16, 18, 22, 0.92);
-  border: 1px solid var(--border-hairline);
+  width: 100%;
+  max-width: 980px;
+  margin: 0 auto;
+  background: linear-gradient(180deg, #14181f 0%, #0d1015 100%);
+  border: 1px solid var(--border-strong);
   border-radius: 14px;
-  padding: 16px 20px;
+  padding: 14px 20px 18px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 12px 32px rgba(0, 0, 0, 0.5);
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -397,6 +401,8 @@ input {
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border-hairline);
 }
 
 .inspector-title-group {
@@ -413,8 +419,9 @@ input {
 
 .inspector-title {
   margin: 0;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
+  letter-spacing: 0.01em;
 }
 
 .inspector-subtitle {
@@ -438,109 +445,146 @@ input {
   font-size: 11px;
 }
 
-/* Compact Parameter Grid (Thin Precision Sliders, no bulky bars) */
-.params-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
-  gap: 12px 20px;
+.console-body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 28px;
+  flex-wrap: wrap;
+  padding: 4px 0;
 }
 
-.param-item {
+/* Rotary Knobs Row */
+.knobs-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+
+.knob-cell {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 6px 2px;
+  align-items: center;
+  gap: 5px;
+  min-width: 72px;
 }
 
-.param-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 6px;
-}
-
-.param-label {
-  font-size: 11px;
-  font-weight: 500;
+.knob-label {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
   color: var(--text-secondary);
+  text-align: center;
 }
 
-.param-value {
+.knob-dial {
+  cursor: ns-resize;
+  user-select: none;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+}
+
+.knob-dial:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 3px;
+}
+
+.knob-svg {
+  display: block;
+}
+
+.knob-value {
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 600;
   color: var(--text-primary);
 }
 
-/* Thin Precision Hairline Range Slider */
-input[type='range'].studio-slider {
-  --slider-track-size: 2px;
-  --slider-thumb-size: 12px;
-  --slider-track-radius: 999px;
-  --slider-thumb-radius: 50%;
-  --slider-track-color: #272d38;
-  --slider-fill-color: var(--accent-cyan);
-  --slider-thumb-color: #f8fafc;
-  --slider-progress: 50%;
-
-  appearance: none;
-  inline-size: 100%;
-  block-size: 1.5rem;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
+/* Metallic Hardware Toggle Switch */
+.hw-toggle {
+  position: relative;
+  width: 46px;
+  height: 26px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: #0a0c10;
   cursor: pointer;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-inline: 5px;
+  margin: 17px 0;
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.8);
 }
 
-input[type='range'].studio-slider:focus-visible {
-  outline: 2px solid var(--slider-fill-color);
-  outline-offset: 3px;
-  border-radius: 4px;
+.hw-toggle-led {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #272d38;
 }
 
-input[type='range'].studio-slider::-webkit-slider-runnable-track {
-  block-size: var(--slider-track-size);
-  border: 0;
-  border-radius: var(--slider-track-radius);
-  background: linear-gradient(
-    to right,
-    var(--slider-fill-color) var(--slider-progress),
-    var(--slider-track-color) var(--slider-progress)
-  );
+.hw-toggle.on .hw-toggle-led {
+  background: var(--status-ok);
+  box-shadow: 0 0 8px var(--status-ok);
 }
 
-input[type='range'].studio-slider::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  appearance: none;
-  inline-size: var(--slider-thumb-size);
-  block-size: var(--slider-thumb-size);
-  margin-block-start: calc((var(--slider-track-size) - var(--slider-thumb-size)) / 2);
-  border: 0;
-  border-radius: var(--slider-thumb-radius);
-  background: var(--slider-thumb-color);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
+.hw-toggle-bat {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #cbd5e1, #475569);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  transition: transform 140ms ease;
+  transform: translateX(-2px);
 }
 
-input[type='range'].studio-slider::-moz-range-track {
-  block-size: var(--slider-track-size);
-  border: 0;
-  border-radius: var(--slider-track-radius);
-  background: var(--slider-track-color);
+.hw-toggle.on .hw-toggle-bat {
+  transform: translateX(2px);
 }
 
-input[type='range'].studio-slider::-moz-range-progress {
-  block-size: var(--slider-track-size);
-  border-radius: var(--slider-track-radius);
-  background: var(--slider-fill-color);
+/* Dedicated PolyTune 3 Console Display */
+.polytune-console {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 10px 16px;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  flex-wrap: wrap;
 }
 
-input[type='range'].studio-slider::-moz-range-thumb {
-  inline-size: var(--slider-thumb-size);
-  block-size: var(--slider-thumb-size);
-  border: 0;
-  border-radius: var(--slider-thumb-radius);
-  background: var(--slider-thumb-color);
+.polytune-matrix svg {
+  display: block;
+}
+
+.polytune-telemetry {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 120px;
+}
+
+.polytune-metric {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.polytune-num {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
 }
 
 /* Compact Tone3000 & Tuner Strip */

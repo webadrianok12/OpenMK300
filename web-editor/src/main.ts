@@ -52,6 +52,7 @@ import { TransportManager } from './transport/TransportManager.ts';
 import { WebMidiTransport } from './transport/WebMidiTransport.ts';
 import { WebSerialTransport } from './transport/WebSerialTransport.ts';
 import { renderPedalSvg } from './ui/pedalArtwork.ts';
+import { createPolyTuneDisplay, createRotaryKnob } from './ui/rotaryKnob.ts';
 
 interface AppState {
   slots: SlotState[];
@@ -286,11 +287,6 @@ async function uploadIrToDevice(): Promise<void> {
     state.irUploadPct = Math.round(((i + 1) / Math.max(1, chunks.length)) * 100);
     if (i % 4 === 0 || i === chunks.length - 1) render();
   }
-}
-
-function formatParamValue(val: number, unit: string): string {
-  const rounded = Number.isInteger(val) ? String(val) : val.toFixed(1);
-  return unit ? `${rounded} ${unit}` : rounded;
 }
 
 function attachDragHandlers(el: HTMLElement, index: number): void {
@@ -602,24 +598,6 @@ function renderTone3000Card(kind: 'nam' | 'ir'): HTMLElement {
   return card;
 }
 
-function renderTunerCard(slot: SlotState): HTMLElement {
-  const card = document.createElement('div');
-  card.className = 'context-strip';
-  const a4 = slot.params.a4_hz ?? 440;
-  const muted = (slot.params.mute_when_active ?? 1) >= 0.5;
-
-  card.innerHTML = `
-    <div class="context-row">
-      <div class="tuner-readout">
-        <span class="tuner-note">A1</span>
-        <span class="tuner-cents">55.00 Hz · 0.0 cents · A4=${a4} Hz</span>
-      </div>
-      <span class="badge ok">${muted ? 'Output Muted' : 'Thru Active'}</span>
-    </div>
-  `;
-  return card;
-}
-
 function renderInspector(): HTMLElement {
   const panel = document.createElement('section');
   panel.className = 'inspector-dock';
@@ -715,45 +693,63 @@ function renderInspector(): HTMLElement {
   header.append(titleGroup, controls);
   panel.append(header);
 
+  const consoleBody = document.createElement('div');
+  consoleBody.className = 'console-body';
+
+  if (slot.type === 'tuner') {
+    const a4 = slot.params.a4_hz ?? 440;
+    const muted = (slot.params.mute_when_active ?? 1) >= 0.5;
+    consoleBody.append(createPolyTuneDisplay(a4, muted));
+  }
+
   if (def.params.length > 0) {
     const grid = document.createElement('div');
-    grid.className = 'params-grid';
+    grid.className = 'knobs-row';
 
     for (const p of def.params) {
       const currentVal = slot.params[p.key] ?? p.defaultValue;
-      const item = document.createElement('div');
-      item.className = 'param-item';
-
-      const head = document.createElement('div');
-      head.className = 'param-head';
-
-      const lbl = document.createElement('label');
-      lbl.className = 'param-label';
       const inputId = `param-${slot.id}-${p.key}`;
-      lbl.htmlFor = inputId;
-      lbl.textContent = p.label;
-
-      const valEl = document.createElement('span');
-      valEl.className = 'param-value';
 
       if (p.kind === 'toggle') {
-        valEl.textContent = currentVal >= 0.5 ? 'ON' : 'OFF';
-        head.append(lbl, valEl);
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.id = inputId;
-        btn.className = `ghost-btn ${currentVal >= 0.5 ? 'active' : ''}`;
-        btn.textContent = currentVal >= 0.5 ? 'Enabled' : 'Disabled';
-        btn.addEventListener('click', () => {
-          const next = currentVal >= 0.5 ? 0 : 1;
+        const cell = document.createElement('div');
+        cell.className = 'knob-cell';
+
+        const lbl = document.createElement('span');
+        lbl.className = 'knob-label';
+        lbl.textContent = p.label;
+
+        const isOn = currentVal >= 0.5;
+        const sw = document.createElement('button');
+        sw.type = 'button';
+        sw.id = inputId;
+        sw.className = `hw-toggle ${isOn ? 'on' : ''}`;
+        sw.setAttribute('aria-pressed', String(isOn));
+        sw.setAttribute('aria-label', p.label);
+        sw.innerHTML = `
+          <span class="hw-toggle-led"></span>
+          <span class="hw-toggle-bat"></span>
+        `;
+        sw.addEventListener('click', () => {
+          const next = isOn ? 0 : 1;
           updateLiveParam(slotIndex, p.key, next);
           render();
         });
-        item.append(head, btn);
+
+        const valEl = document.createElement('span');
+        valEl.className = 'knob-value';
+        valEl.textContent = isOn ? 'ON' : 'OFF';
+
+        cell.append(lbl, sw, valEl);
+        grid.append(cell);
       } else if (p.kind === 'select' && p.options) {
-        const selectedOpt = p.options.find((o) => o.value === currentVal);
-        valEl.textContent = selectedOpt?.label ?? String(currentVal);
-        head.append(lbl, valEl);
+        const cell = document.createElement('div');
+        cell.className = 'knob-cell';
+
+        const lbl = document.createElement('label');
+        lbl.className = 'knob-label';
+        lbl.htmlFor = inputId;
+        lbl.textContent = p.label;
+
         const sel = document.createElement('select');
         sel.id = inputId;
         sel.className = 'block-select';
@@ -768,50 +764,45 @@ function renderInspector(): HTMLElement {
           updateLiveParam(slotIndex, p.key, Number(sel.value));
           render();
         });
-        item.append(head, sel);
+
+        const selectedOpt = p.options.find((o) => o.value === currentVal);
+        const valEl = document.createElement('span');
+        valEl.className = 'knob-value';
+        valEl.textContent = selectedOpt?.label ?? String(currentVal);
+
+        cell.append(lbl, sel, valEl);
+        grid.append(cell);
       } else {
-        valEl.textContent = formatParamValue(currentVal, p.unit);
-        head.append(lbl, valEl);
-
-        const slider = document.createElement('input');
-        slider.type = 'range';
-        slider.id = inputId;
-        slider.className = 'studio-slider';
-        slider.min = String(p.min);
-        slider.max = String(p.max);
-        slider.step = String(p.step);
-        slider.value = String(currentVal);
-        slider.setAttribute('aria-valuetext', formatParamValue(currentVal, p.unit));
-
-        const syncProgress = (val: number): void => {
-          const pct = ((val - p.min) / Math.max(1e-6, p.max - p.min)) * 100;
-          slider.style.setProperty('--slider-progress', `${pct}%`);
-          slider.style.setProperty('--slider-fill-color', def.accent);
-        };
-        syncProgress(currentVal);
-
-        slider.addEventListener('input', () => {
-          const next = Number(slider.value);
-          valEl.textContent = formatParamValue(next, p.unit);
-          slider.setAttribute('aria-valuetext', formatParamValue(next, p.unit));
-          syncProgress(next);
-          updateLiveParam(slotIndex, p.key, next);
+        const knobEl = createRotaryKnob({
+          id: inputId,
+          label: p.label,
+          unit: p.unit,
+          min: p.min,
+          max: p.max,
+          step: p.step,
+          value: currentVal,
+          defaultValue: p.defaultValue,
+          accent: slot.type === 'tuner' ? '#009FE3' : def.accent,
+          onChange: (next) => {
+            updateLiveParam(slotIndex, p.key, next);
+            if (slot.type === 'tuner') {
+              const calEl = consoleBody.querySelector('.polytune-telemetry .polytune-num:last-of-type');
+              if (calEl) calEl.textContent = `A4 = ${next} Hz`;
+            }
+          },
         });
-
-        item.append(head, slider);
+        grid.append(knobEl);
       }
-
-      grid.append(item);
     }
-    panel.append(grid);
+    consoleBody.append(grid);
   }
+
+  panel.append(consoleBody);
 
   if (slot.type === 'amp_nam') {
     panel.append(renderTone3000Card('nam'));
   } else if (slot.type === 'cab_ir') {
     panel.append(renderTone3000Card('ir'));
-  } else if (slot.type === 'tuner') {
-    panel.append(renderTunerCard(slot));
   }
 
   return panel;
