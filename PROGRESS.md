@@ -4,10 +4,16 @@
 
 ## Estado Atual
 - **Fase ativa:** Fase 2 — Motor DSP Livre em C99 `pi32v2`-ready
-- **Última demanda concluída:** `DSP-09`
-- **Bloqueios abertos:** Portão `[HITL]` `DSP-09` — aguardando audição humana de `out/amp_nam_a1.wav` e `out/amp_nam_cab_a1.wav`; portão `[HITL]` `HW-02` também adiado aguardando fotos da PCB
+- **Última demanda concluída:** `DSP-10`
+- **Bloqueios abertos:** Modo contínuo ativo na Fase 2 (pronto para iniciar `DSP-11` — modo live); portão `[HITL]` `HW-02` adiado aguardando fotos da PCB
 
 ## Log de Iterações
+### [2026-12-08] `DSP-10` — Iteração 1/6
+- **Hipótese / Ação:** Criados `core-dsp/include/dsp_tuner.h` e `core-dsp/src/dsp_tuner.c` (`DspTuner` C99 freestanding `f32` com detector YIN 8x decimado @ 6000 Hz + refinamento full-rate @ 48000 Hz e interpolação parabólica para faixa `28..1000 Hz`, retorno de `freq_hz`, `midi_note`, `note_name`, `cents` `-50..+50`, `confidence` `0..1`, `mute_when_active` e calibração `a4_hz` `432..445 Hz`), integrados em `DspChain` (`DSP_SLOT_TUNER`), `pc-harness` (`--preset tuner`), `scripts/verify.sh` (`DSP-10`) e `test_core_dsp.c` (precisão `< ±1 cent` em B0 `30.87 Hz`, E1 `41.20 Hz`, A1 `55.00 Hz`, A5 `880 Hz`, calibração `A4=432 Hz`, mute e `NaN/Inf`). Corrigida cópia explícita de struct para evitar `memcpy` implícito no `pi32v2`.
+- **Comando de verificação:** `./scripts/verify.sh DSP-10` + `./out/pc-harness bench --preset tuner --seconds 10`
+- **Resultado:** PASS (`exit 0`; `pi32v2` cross-compile + `nm`: OK 9 objetos, 0 símbolos proibidos/indefinidos; unit tests PASS; `pc-harness` em `fixtures/bass_a1_55hz.wav`: `note=A1 midi=33 freq=55.06Hz cents=1.88 conf=0.907`; `verify_dsp.py tuner`: `peak=0.5831`, `rms_dry=0.19775`, `rms_wet=0.19775`, `latency_ms=0.0`; bench 10s: `49 ms` [`verify.sh`] / `84 ms` [`--preset tuner`] < `200 ms`).
+- **Próximo passo:** Pronto para iniciar `DSP-11` (modo live em tempo real no `pc-harness`).
+
 ### [2026-12-08] `DSP-09` — Iteração 1/6
 - **Hipótese / Ação:** Criados `core-dsp/include/dsp_amp_nam.h`, `core-dsp/src/dsp_amp_nam.c`, `core-dsp/include/dsp_nam_ref_model.h` e `scripts/convert_nam.py` (`DspAmpNam` C99 freestanding `f32` sem alocação dinâmica nem `Eigen`, com suporte a WaveNet Lite/Feather/Nano e LSTM Lite/Nano até `hidden_size=24`, orçamento estático de 64 KB / 16384 pesos, `input_gain_db`, tonestack pós-amp 3 bandas `bass_db`/`mid_db`/`treble_db`, `output_db` e `mix`; conversor `.nam` JSON -> `.mknam` + header C com validação de orçamento `AC792N` e modelo de referência WaveNet Lite de preamp/drive de baixo), integrados em `DspChain` (`DSP_SLOT_AMP_NAM`), `pc-harness` (`--preset nam`, `--preset nam_cab`, `--nam <arquivo.mknam>`), `scripts/verify.sh` (`DSP-09`) e `test_core_dsp.c` (WaveNet Lite, LSTM Lite, silêncio sem DC/oscilação e `NaN/Inf`).
 - **Comando de verificação:** `./scripts/verify.sh DSP-09` + render `nam_cab` + bench `--preset nam`

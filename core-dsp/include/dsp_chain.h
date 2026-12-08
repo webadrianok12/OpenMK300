@@ -9,6 +9,7 @@
 #include "dsp_octaver.h"
 #include "dsp_pitch.h"
 #include "dsp_synth.h"
+#include "dsp_tuner.h"
 #include "dsp_types.h"
 
 typedef enum {
@@ -21,6 +22,7 @@ typedef enum {
     DSP_SLOT_BASS_SYNTH,
     DSP_SLOT_CAB_IR,
     DSP_SLOT_AMP_NAM,
+    DSP_SLOT_TUNER,
     DSP_SLOT_SPLIT,
     DSP_SLOT_BRANCH_B,
     DSP_SLOT_MERGE
@@ -49,6 +51,7 @@ typedef struct {
         DspBassSynth synth;
         DspCabIR cab_ir;
         DspAmpNam amp_nam;
+        DspTuner tuner;
         DspMergeParams merge;
     } params;
 } DspSlot;

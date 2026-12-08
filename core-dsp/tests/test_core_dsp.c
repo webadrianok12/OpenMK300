@@ -804,6 +804,97 @@ static void test_amp_nam(void) {
     }
 }
 
+static void run_tuner_tone(DspTuner *t, float freq_hz, uint32_t total_samples) {
+    float buf[DSP_BLOCK_SIZE];
+    uint32_t pos = 0u;
+    while (pos < total_samples) {
+        uint32_t i;
+        for (i = 0u; i < DSP_BLOCK_SIZE; ++i) {
+            float tm = (float)(pos + i) / DSP_SAMPLE_RATE;
+            buf[i] = 0.5f * dsp_sinf(DSP_TWO_PI * freq_hz * tm)
+                   + 0.15f * dsp_sinf(DSP_TWO_PI * 2.0f * freq_hz * tm);
+        }
+        dsp_tuner_process(t, buf, DSP_BLOCK_SIZE);
+        pos += DSP_BLOCK_SIZE;
+    }
+}
+
+static void test_tuner(void) {
+    DspTuner t;
+    dsp_tuner_params_t p;
+    dsp_tuner_result_t r;
+    float buf[DSP_BLOCK_SIZE];
+    uint32_t i;
+
+    /* 1. B0 (30.8677 Hz) < +-1 cent */
+    dsp_tuner_default_params(&p);
+    dsp_tuner_init(&t, &p);
+    run_tuner_tone(&t, 30.8677f, 24000u);
+    dsp_tuner_get_result(&t, &r);
+    CHECK(r.active && r.midi_note == 23 && strcmp(r.note_name, "B0") == 0, "tuner detects B0");
+    CHECK(fabsf(r.cents) < 1.0f, "tuner B0 precision < +-1 cent");
+    CHECK(r.confidence > 0.7f, "tuner B0 high confidence");
+
+    /* 2. E1 (41.2034 Hz) < +-1 cent */
+    dsp_tuner_init(&t, &p);
+    run_tuner_tone(&t, 41.2034f, 24000u);
+    dsp_tuner_get_result(&t, &r);
+    CHECK(r.active && r.midi_note == 28 && strcmp(r.note_name, "E1") == 0, "tuner detects E1");
+    CHECK(fabsf(r.cents) < 1.0f, "tuner E1 precision < +-1 cent");
+
+    /* 3. A1 (55.0000 Hz) < +-1 cent */
+    dsp_tuner_init(&t, &p);
+    run_tuner_tone(&t, 55.0000f, 24000u);
+    dsp_tuner_get_result(&t, &r);
+    CHECK(r.active && r.midi_note == 33 && strcmp(r.note_name, "A1") == 0, "tuner detects A1");
+    CHECK(fabsf(r.cents) < 1.0f, "tuner A1 precision < +-1 cent");
+
+    /* 4. High range (880 Hz = A5) */
+    dsp_tuner_init(&t, &p);
+    run_tuner_tone(&t, 880.0f, 16000u);
+    dsp_tuner_get_result(&t, &r);
+    CHECK(r.active && r.midi_note == 81 && strcmp(r.note_name, "A5") == 0, "tuner detects A5 (880 Hz)");
+    CHECK(fabsf(r.cents) < 2.0f, "tuner A5 precision < +-2 cents");
+
+    /* 5. A4 = 432 Hz calibration */
+    p.a4_hz = 432.0f;
+    dsp_tuner_init(&t, &p);
+    run_tuner_tone(&t, 432.0f, 16000u);
+    dsp_tuner_get_result(&t, &r);
+    CHECK(r.active && r.midi_note == 69 && strcmp(r.note_name, "A4") == 0, "tuner A4=432Hz detects A4");
+    CHECK(fabsf(r.cents) < 1.0f, "tuner A4=432Hz precision < +-1 cent");
+
+    /* 6. Mute mode & NaN/Inf safety */
+    p.a4_hz = 440.0f;
+    p.mute_when_active = true;
+    dsp_tuner_init(&t, &p);
+    for (i = 0u; i < DSP_BLOCK_SIZE; ++i) {
+        buf[i] = 0.5f;
+    }
+    dsp_tuner_process(&t, buf, DSP_BLOCK_SIZE);
+    for (i = 0u; i < DSP_BLOCK_SIZE; ++i) {
+        CHECK(buf[i] == 0.0f, "tuner mute_when_active outputs zero");
+    }
+
+    {
+        union {
+            uint32_t u;
+            float f;
+        } nan_v, inf_v;
+        nan_v.u = 0x7FC00000u;
+        inf_v.u = 0x7F800000u;
+        p.mute_when_active = false;
+        dsp_tuner_set_params(&t, &p);
+        for (i = 0u; i < DSP_BLOCK_SIZE; ++i) {
+            buf[i] = (i & 1u) ? nan_v.f : inf_v.f;
+        }
+        dsp_tuner_process(&t, buf, DSP_BLOCK_SIZE);
+        for (i = 0u; i < DSP_BLOCK_SIZE; ++i) {
+            CHECK(isfinite(buf[i]), "tuner sanitizes NaN/Inf");
+        }
+    }
+}
+
 int main(void) {
     test_dsp_math();
     test_passthrough();
@@ -815,6 +906,7 @@ int main(void) {
     test_bass_synth();
     test_cab_ir();
     test_amp_nam();
+    test_tuner();
     if (g_failures > 0) {
         fprintf(stderr, "Tests failed: %d\n", g_failures);
         return 1;

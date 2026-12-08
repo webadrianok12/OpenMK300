@@ -198,6 +198,15 @@ static int configure_preset(DspChain *chain, const char *preset) {
         dsp_cab_ir_init(&chain->slots[1].params.cab_ir, &cp);
         return 0;
     }
+    if (strcmp(preset, "tuner") == 0) {
+        dsp_tuner_params_t tp;
+        dsp_tuner_default_params(&tp);
+        tp.a4_hz = 440.0f;
+        tp.mute_when_active = false;
+        chain->slots[0].type = DSP_SLOT_TUNER;
+        dsp_tuner_init(&chain->slots[0].params.tuner, &tp);
+        return 0;
+    }
     return -1;
 }
 
@@ -309,6 +318,14 @@ static int cmd_render(const char *preset, const char *in_path, const char *out_p
         fprintf(stderr, "Erro ao gravar WAV: %s\n", out_path);
         wav_free(&wav);
         return 1;
+    }
+
+    if (chain.slots[0].type == DSP_SLOT_TUNER) {
+        dsp_tuner_result_t tr;
+        dsp_tuner_get_result(&chain.slots[0].params.tuner, &tr);
+        printf("tuner active=%d note=%s midi=%d freq=%.2fHz cents=%.2f conf=%.3f\n",
+               tr.active ? 1 : 0, tr.note_name, tr.midi_note,
+               (double)tr.freq_hz, (double)tr.cents, (double)tr.confidence);
     }
 
     wav_free(&wav);
