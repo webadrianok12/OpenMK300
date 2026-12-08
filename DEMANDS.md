@@ -3,7 +3,7 @@
 Legenda: `[ ]` Pendente | `[~]` Em andamento | `[x]` Concluída | `[!]` Bloqueada | `[HITL]` Parar para validação humana ao concluir
 
 ## Fase 1 — Descoberta de Hardware (Trilha B)
-- [ ] `HW-01` Criar/executar script de triagem `.fwsc` sobre o firmware oficial em `firmware_dump/` e gerar `docs/FW_TRIAGE_REPORT.md` (Spec: `specs/SPEC_FASE_1.md` | Skill: `skills/fw-triage/SKILL.md`)
+- [x] `HW-01` Criar/executar script de triagem `.fwsc` sobre o firmware oficial em `firmware_dump/` e gerar `docs/FW_TRIAGE_REPORT.md` (Spec: `specs/SPEC_FASE_1.md` | Skill: `skills/fw-triage/SKILL.md`)
 - [ ] `HW-02` **[HITL]** Consolidar `docs/HARDWARE.md` após foto da PCB e decisão de Go/No-Go da toolchain
 
 ## Fase 2 — Motor DSP Livre no PC (Trilha A)
