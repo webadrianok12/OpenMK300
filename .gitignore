@@ -19,3 +19,6 @@ firmware_dump/*.dump
 # OS / Editors
 .DS_Store
 *.swp
+
+# Toolchains de terceiros (instaladas localmente em tools/)
+tools/

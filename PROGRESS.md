@@ -4,10 +4,16 @@
 
 ## Estado Atual
 - **Fase ativa:** Fase 1 — Descoberta de Hardware (aguardando `[HITL]` `HW-02`)
-- **Última demanda concluída:** `HW-01c`
-- **Bloqueios abertos:** Portão `[HITL]` `HW-02` — aguardando foto da PCB e decisão Go/No-Go humana
+- **Última demanda concluída:** `HW-01d`
+- **Bloqueios abertos:** Portão `[HITL]` `HW-02` — aguardando foto da PCB e decisão Go/No-Go humana (incluindo escolha C99 vs. Rust para `core-dsp`)
 
 ## Log de Iterações
+### [2026-12-08] `HW-01d` — Iteração 1/6
+- **Hipótese / Ação:** Instalação local da toolchain oficial JieLi Linux x86-64 em `tools/jieli-toolchain/` (`tools/` adicionado ao `.gitignore`), disassembly de `app.bin`/`usb_hid_ota.bin` via `common/bin/objdump` e smoke test C99 freestanding `f32` em `out/hw01d_smoke/dsp_smoke.c` compilado para `pi32v2`.
+- **Comando de verificação:** `clang -target pi32v2 -mcpu=r3 -std=c99 -ffreestanding -O2`, `pi32v2/bin/ld`, `objdump -d -mcpu=r3`, `nm`, e `./scripts/verify.sh HW-01`
+- **Resultado:** PASS — Toolchain `jieli-linux-toolchains-20260730.1` (`Clang/LLVM 4.0.1`, GNU `ld 2.26.51`) validada; `app_head514.elf` e `ota_head512.elf` desmontados com `0` `<unknown>` em `-mcpu=r3` (incluindo instruções FPU `3f e5` em `app.bin` `0x1807ff4c`); `dsp_smoke.elf` com `0` símbolos indefinidos/libc/soft-float/soft-double, `9` ops FPU hardware `(f)` no loop biquad de 64 amostras e `dsp_smoke.bin` (`240` B) gerado.
+- **Próximo passo:** **PARAR no portão `[HITL]`** aguardando fotos da PCB (`HW-02`) e decisão humana sobre C99 vs. Rust em `core-dsp` antes da Fase 2.
+
 ### [2026-12-08] `HW-01c` — Iteração 1/6
 - **Hipótese / Ação:** Análise estática 100% *read-only* de `out/hw01b_unpacked/flash/app.bin` e `out/hw01b_unpacked/usb_hid_ota.bin` via `scripts/inspect_appbin.py` (stdlib Python) e consolidação em `docs/APPBIN_HARDWARE_CLUES.md`.
 - **Comando de verificação:** `python3 scripts/inspect_appbin.py` e `./scripts/verify.sh HW-01`
