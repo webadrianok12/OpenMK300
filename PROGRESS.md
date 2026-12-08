@@ -3,11 +3,17 @@
 > Mantenha este arquivo enxuto e factual. Registre apenas decisões, métricas reais e bloqueios para evitar context-rot entre sessões.
 
 ## Estado Atual
-- **Fase ativa:** Fase 1 — Descoberta de Hardware (aguardando `[HITL]` `HW-02`)
-- **Última demanda concluída:** `HW-01d`
-- **Bloqueios abertos:** Portão `[HITL]` `HW-02` — aguardando foto da PCB e decisão Go/No-Go humana (incluindo escolha C99 vs. Rust para `core-dsp`)
+- **Fase ativa:** Fase 2 — Motor DSP Livre em C99 `pi32v2`-ready
+- **Última demanda concluída:** `DSP-01`
+- **Bloqueios abertos:** Portão `[HITL]` `HW-02` adiado temporariamente; loop DSP em curso até `[HITL]` `DSP-05`
 
 ## Log de Iterações
+### [2026-12-08] `DSP-01` — Iteração 1/6
+- **Hipótese / Ação:** Bootstrap do workspace C99 freestanding: `core-dsp/include/{dsp_types.h,dsp_math.h,dsp_chain.h}`, `core-dsp/src/dsp_chain.c`, `core-dsp/tests/test_core_dsp.c` e `pc-harness/src/{wav_io.h,wav_io.c,main.c}` (passthrough + CLI `render`/`bench`). Corrigida precisão de `dsp_sinf` com termo `x^9`.
+- **Comando de verificação:** `./scripts/verify.sh DSP-01`
+- **Resultado:** PASS (`exit 0`; `pi32v2` cross-compile + `nm`: OK 1 objeto; unit tests PASS; `verify_dsp.py passthrough`: `peak=0.5862`, `rms_dry=0.19226`, `rms_wet=0.19226`, `latency_ms=0.0`).
+- **Próximo passo:** Iniciar `DSP-02` (cadeia livre 16 slots + split paralelo A/B).
+
 ### [2026-12-08] `HW-01d` — Iteração 1/6
 - **Hipótese / Ação:** Instalação local da toolchain oficial JieLi Linux x86-64 em `tools/jieli-toolchain/` (`tools/` adicionado ao `.gitignore`), disassembly de `app.bin`/`usb_hid_ota.bin` via `common/bin/objdump` e smoke test C99 freestanding `f32` em `out/hw01d_smoke/dsp_smoke.c` compilado para `pi32v2`.
 - **Comando de verificação:** `clang -target pi32v2 -mcpu=r3 -std=c99 -ffreestanding -O2`, `pi32v2/bin/ld`, `objdump -d -mcpu=r3`, `nm`, e `./scripts/verify.sh HW-01`
