@@ -160,10 +160,17 @@ static int configure_preset(DspChain *chain, const char *preset) {
         dsp_synth_init(&chain->slots[0].params.synth, &p);
         return 0;
     }
+    if (strcmp(preset, "cab") == 0) {
+        dsp_cab_ir_params_t p;
+        dsp_cab_ir_default_params(&p);
+        chain->slots[0].type = DSP_SLOT_CAB_IR;
+        dsp_cab_ir_init(&chain->slots[0].params.cab_ir, &p);
+        return 0;
+    }
     return -1;
 }
 
-static int cmd_render(const char *preset, const char *in_path, const char *out_path) {
+static int cmd_render(const char *preset, const char *in_path, const char *out_path, const char *ir_path) {
     WavData wav;
     DspChain chain;
     size_t pos = 0;
@@ -181,6 +188,22 @@ static int cmd_render(const char *preset, const char *in_path, const char *out_p
         fprintf(stderr, "Preset desconhecido: %s\n", preset);
         wav_free(&wav);
         return 1;
+    }
+    if (ir_path != NULL && chain.slots[0].type == DSP_SLOT_CAB_IR) {
+        WavData ir_wav;
+        if (wav_read_mono_f32(ir_path, &ir_wav) != 0) {
+            fprintf(stderr, "Erro ao ler IR WAV: %s\n", ir_path);
+            wav_free(&wav);
+            return 1;
+        }
+        if (ir_wav.sample_rate != DSP_SAMPLE_RATE_U32) {
+            fprintf(stderr, "IR sample rate invalido (%u != 48000)\n", ir_wav.sample_rate);
+            wav_free(&ir_wav);
+            wav_free(&wav);
+            return 1;
+        }
+        dsp_cab_ir_load(&chain.slots[0].params.cab_ir, ir_wav.samples, (uint32_t)ir_wav.num_frames);
+        wav_free(&ir_wav);
     }
 
     while (pos < wav.num_frames) {
@@ -243,6 +266,7 @@ int main(int argc, char **argv) {
     const char *preset = NULL;
     const char *in_path = NULL;
     const char *out_path = NULL;
+    const char *ir_path = NULL;
     uint32_t seconds = 10u;
     int i;
 
@@ -259,13 +283,15 @@ int main(int argc, char **argv) {
                 in_path = argv[++i];
             } else if (strcmp(argv[i], "--out") == 0 && i + 1 < argc) {
                 out_path = argv[++i];
+            } else if (strcmp(argv[i], "--ir") == 0 && i + 1 < argc) {
+                ir_path = argv[++i];
             }
         }
         if (!preset || !in_path || !out_path) {
             fprintf(stderr, "Argumentos obrigatorios: --preset --in --out\n");
             return 2;
         }
-        return cmd_render(preset, in_path, out_path);
+        return cmd_render(preset, in_path, out_path, ir_path);
     }
 
     if (strcmp(argv[1], "bench") == 0) {

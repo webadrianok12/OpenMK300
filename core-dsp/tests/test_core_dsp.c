@@ -582,6 +582,107 @@ static void test_bass_synth(void) {
     }
 }
 
+static void test_cab_ir(void) {
+    DspCabIR cab;
+    dsp_cab_ir_params_t p;
+    float delta[1] = {1.0f};
+    float in_sig[512];
+    float out_sig[512];
+    static float ir_2048[2048];
+    float ref_sig[512];
+    uint32_t i;
+    uint32_t j;
+    float max_err = 0.0f;
+
+    /* 1. Unit impulse (delta) = exact passthrough (error < 1e-4) */
+    dsp_cab_ir_default_params(&p);
+    p.hpf_hz = 0.0f;
+    p.lpf_hz = 0.0f;
+    p.mix = 1.0f;
+    p.level_db = 0.0f;
+    dsp_cab_ir_init(&cab, &p);
+    dsp_cab_ir_load(&cab, delta, 1u);
+
+    for (i = 0u; i < 512u; ++i) {
+        float t = (float)i / DSP_SAMPLE_RATE;
+        in_sig[i] = 0.5f * dsp_sinf(DSP_TWO_PI * 110.0f * t) + 0.25f * dsp_cosf(DSP_TWO_PI * 440.0f * t);
+        out_sig[i] = in_sig[i];
+    }
+    for (i = 0u; i < 512u; i += DSP_BLOCK_SIZE) {
+        dsp_cab_ir_process(&cab, out_sig + i, DSP_BLOCK_SIZE);
+    }
+    for (i = 0u; i < 512u; ++i) {
+        float err = fabsf(out_sig[i] - in_sig[i]);
+        CHECK(isfinite(out_sig[i]), "cab_ir delta finite");
+        if (err > max_err) {
+            max_err = err;
+        }
+    }
+    CHECK(max_err < 1.0e-4f, "cab_ir unit impulse passthrough error < 1e-4");
+
+    /* 2. Convolution with 1024-sample IR (default bass cab): no NaN/Inf, bounded */
+    dsp_cab_ir_default_params(&p);
+    dsp_cab_ir_init(&cab, &p);
+    memcpy(out_sig, in_sig, sizeof(in_sig));
+    for (i = 0u; i < 512u; i += DSP_BLOCK_SIZE) {
+        dsp_cab_ir_process(&cab, out_sig + i, DSP_BLOCK_SIZE);
+    }
+    for (i = 0u; i < 512u; ++i) {
+        CHECK(isfinite(out_sig[i]), "cab_ir 1024 finite");
+        CHECK(fabsf(out_sig[i]) <= 0.99f, "cab_ir 1024 bounded");
+    }
+
+    /* 3. Convolution with 2048-sample IR: exact match vs time-domain linear convolution (no block aliasing) */
+    {
+        float energy = 0.0f;
+        float abs_sum = 0.0f;
+        float denom;
+        float scale = 1.0f;
+        for (i = 0u; i < 2048u; ++i) {
+            float t = (float)i / DSP_SAMPLE_RATE;
+            ir_2048[i] = dsp_expf(-t * 90.0f) * dsp_cosf(DSP_TWO_PI * 180.0f * t);
+            energy += ir_2048[i] * ir_2048[i];
+            abs_sum += fabsf(ir_2048[i]);
+        }
+        denom = dsp_sqrtf(energy);
+        if (0.35f * abs_sum > denom) {
+            denom = 0.35f * abs_sum;
+        }
+        scale = 1.0f / denom;
+
+        dsp_cab_ir_default_params(&p);
+        p.hpf_hz = 0.0f;
+        p.lpf_hz = 0.0f;
+        p.mix = 1.0f;
+        p.level_db = 0.0f;
+        dsp_cab_ir_init(&cab, &p);
+        dsp_cab_ir_load(&cab, ir_2048, 2048u);
+
+        for (i = 0u; i < 512u; ++i) {
+            out_sig[i] = 0.25f * in_sig[i];
+        }
+        for (i = 0u; i < 512u; i += DSP_BLOCK_SIZE) {
+            dsp_cab_ir_process(&cab, out_sig + i, DSP_BLOCK_SIZE);
+        }
+
+        max_err = 0.0f;
+        for (i = 0u; i < 512u; ++i) {
+            float acc = 0.0f;
+            float err;
+            for (j = 0u; j <= i; ++j) {
+                acc += (0.25f * in_sig[i - j]) * (ir_2048[j] * scale);
+            }
+            ref_sig[i] = acc;
+            err = fabsf(out_sig[i] - ref_sig[i]);
+            CHECK(isfinite(out_sig[i]), "cab_ir 2048 finite");
+            if (err > max_err) {
+                max_err = err;
+            }
+        }
+        CHECK(max_err < 1.0e-4f, "cab_ir 2048 matches linear convolution (< 1e-4, zero block aliasing)");
+    }
+}
+
 int main(void) {
     test_dsp_math();
     test_passthrough();
@@ -591,6 +692,7 @@ int main(void) {
     test_sub_octaver();
     test_pitch_shifter();
     test_bass_synth();
+    test_cab_ir();
     if (g_failures > 0) {
         fprintf(stderr, "Tests failed: %d\n", g_failures);
         return 1;

@@ -4,10 +4,16 @@
 
 ## Estado Atual
 - **Fase ativa:** Fase 2 — Motor DSP Livre em C99 `pi32v2`-ready
-- **Última demanda concluída:** `DSP-07`
-- **Bloqueios abertos:** Portão `[HITL]` `DSP-07` — aguardando audição humana de `out/synth_funk.wav` e `out/synth_sub.wav`; portão `[HITL]` `HW-02` também adiado aguardando fotos da PCB
+- **Última demanda concluída:** `DSP-08`
+- **Bloqueios abertos:** Portão `[HITL]` `HW-02` adiado aguardando fotos da PCB; próxima demanda `DSP-09` (`AmpNAM` `[HITL]`) aguardando comando para iniciar
 
 ## Log de Iterações
+### [2026-12-08] `DSP-08` — Iteração 1/6
+- **Hipótese / Ação:** Criados `core-dsp/include/dsp_cab_ir.h` e `core-dsp/src/dsp_cab_ir.c` (`DspCabIR` C99 freestanding `f32`, núcleo KissFFT radix-2 `N=128` estático sem alocação dinâmica, convolução particionada Overlap-Save em blocos de 64 amostras para até 32 partições / 2048 amostras @ 48 kHz, normalização segura, `hpf_hz`/`lpf_hz`/`mix`/`level_db` e IR sintético de caixa de baixo 4x10/8x10 de 1024 amostras), integrados em `DspChain` (`DSP_SLOT_CAB_IR`), `pc-harness` (`--preset cab` + `--ir <cab.wav>`), `scripts/verify.sh` (`DSP-08`) e `test_core_dsp.c` (delta passthrough `< 1e-4` e convolução exata 1024/2048 vs. convolução linear sem aliasing de bloco).
+- **Comando de verificação:** `./scripts/verify.sh DSP-08` + `./out/pc-harness bench --preset cab --seconds 10`
+- **Resultado:** PASS (`exit 0`; `pi32v2` cross-compile + `nm`: OK 7 objetos, 0 símbolos proibidos/indefinidos; unit tests PASS; `verify_dsp.py cab` em `out/cab_ir_a1.wav`: `peak=0.76`, `rms_dry=0.19775`, `rms_wet=0.16906`, `f0_dry_hz=55.05`, `f0_wet_hz=55.05`, `f0_ratio=1.0`; bench 10s: `47 ms` [`verify.sh`] / `27 ms` [`--preset cab`] < `200 ms`).
+- **Próximo passo:** Parar antes de `DSP-09` (`AmpNAM` `[HITL]`) conforme solicitado.
+
 ### [2026-12-08] `DSP-07` — Iteração 1/6
 - **Hipótese / Ação:** Criados `core-dsp/include/dsp_synth.h` e `core-dsp/src/dsp_synth.c` (`DspBassSynth` monofônico C99 freestanding `f32` com detector YIN 8x decimado + refinamento full-rate 38–400 Hz, seguidor de envelope attack ~4 ms / release `env_decay_ms`, osciladores Saw/Square PolyBLEP + Sub `-1` oitava em `f0/2` filtrado, e VCF Moog Ladder 4 polos 2x oversampled com `cutoff_hz`, `resonance` 0..0.95 e `env_amount` exponencial), integrados em `DspChain` (`DSP_SLOT_BASS_SYNTH`), `pc-harness` (`synth`, `synth_funk`, `synth_sub`) e `test_core_dsp.c` (tracking `55 Hz` A1 e `41.2 Hz` E1, estabilidade Ladder em `resonance=0.95` e `NaN/Inf`).
 - **Comando de verificação:** `./scripts/verify.sh DSP-07` + renders `synth_funk` e `synth_sub` + bench `--preset synth`

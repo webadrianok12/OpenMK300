@@ -134,7 +134,11 @@ case "$DEMAND" in
     "$HARNESS" render --preset synth --in fixtures/bass_a1_55hz.wav --out out/synth_a1.wav
     "$PYTHON_BIN" scripts/verify_dsp.py fixtures/bass_a1_55hz.wav out/synth_a1.wav synth
     ;;
-  DSP-08|ALL)
+  DSP-08)
+    "$HARNESS" render --preset cab --in fixtures/bass_a1_55hz.wav --out out/cab_ir_a1.wav
+    "$PYTHON_BIN" scripts/verify_dsp.py fixtures/bass_a1_55hz.wav out/cab_ir_a1.wav cab
+    ;;
+  ALL)
     "$HARNESS" render --preset octaver --in fixtures/bass_a1_55hz.wav --out out/octaver_a1.wav
     "$PYTHON_BIN" scripts/verify_dsp.py fixtures/bass_a1_55hz.wav out/octaver_a1.wav octaver
     ;;
