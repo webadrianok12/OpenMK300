@@ -6,6 +6,7 @@ interface KnobSpec {
   y: number;
   r: number;
   angleDeg: number;
+  amberCap?: boolean;
 }
 
 function computeKnobAngles(slot: SlotState, maxKnobs: number): number[] {
@@ -27,14 +28,19 @@ function computeKnobAngles(slot: SlotState, maxKnobs: number): number[] {
 
 function renderKnob(k: KnobSpec, accent: string, lightBody = false): string {
   const rad = ((k.angleDeg - 90) * Math.PI) / 180;
-  const x2 = k.x + Math.cos(rad) * (k.r - 2);
-  const y2 = k.y + Math.sin(rad) * (k.r - 2);
-  const fillUrl = lightBody ? 'url(#knobGradDark)' : 'url(#knobGrad)';
+  const x2 = k.x + Math.cos(rad) * (k.r - 1.8);
+  const y2 = k.y + Math.sin(rad) * (k.r - 1.8);
+  const fillUrl = k.amberCap
+    ? 'url(#knobGradAmber)'
+    : lightBody
+      ? 'url(#knobGradDark)'
+      : 'url(#knobGrad)';
+  const lineColor = k.amberCap ? '#111318' : accent;
   return `
     <g>
-      <circle cx="${k.x}" cy="${k.y}" r="${k.r + 1.5}" fill="rgba(0,0,0,0.42)" />
-      <circle cx="${k.x}" cy="${k.y}" r="${k.r}" fill="${fillUrl}" stroke="rgba(255,255,255,0.22)" stroke-width="0.9" />
-      <line x1="${k.x}" y1="${k.y}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${accent}" stroke-width="1.8" stroke-linecap="round" />
+      <circle cx="${k.x}" cy="${k.y}" r="${k.r + 1.3}" fill="rgba(0,0,0,0.45)" />
+      <circle cx="${k.x}" cy="${k.y}" r="${k.r}" fill="${fillUrl}" stroke="rgba(255,255,255,0.22)" stroke-width="0.85" />
+      <line x1="${k.x}" y1="${k.y}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${lineColor}" stroke-width="1.7" stroke-linecap="round" />
     </g>
   `;
 }
@@ -49,28 +55,28 @@ function getPalette(slot: SlotState): {
 } {
   switch (slot.type) {
     case 'gate':
-      // Studio/pedal noise gate: dark gunmetal charcoal
+      // Approved Gate: dark gunmetal charcoal
       return { top: '#242830', bot: '#13161b', accent: '#38bdf8', border: '#475569', label: 'GATE' };
     case 'comp':
-      // Bass compressor: brushed steel / slate-blue
-      return { top: '#2a384a', bot: '#151d28', accent: '#38bdf8', border: '#64748b', label: 'COMP' };
+      // Hyper Luminal dark aesthetic
+      return { top: '#1f242c', bot: '#101318', accent: '#38bdf8', border: '#475569', label: 'COMP' };
     case 'oc5':
-      // Octave pedal: pearl off-white chassis
-      return { top: '#eef1f5', bot: '#cfd6e0', accent: '#2563eb', border: '#94a3b8', label: 'OC-5', lightChassis: true };
+      // Boss OC-5 metallic brown aesthetic
+      return { top: '#735138', bot: '#422c1d', accent: '#fbbf24', border: '#a88060', label: 'OC-5' };
     case 'pitch':
-      // Drop/pitch shifter: deep crimson / burgundy
+      // Drop crimson/burgundy
       return { top: '#7f1625', bot: '#420912', accent: '#fda4af', border: '#dc2626', label: 'PITCH' };
     case 'synth':
-      // Bass synth: electric purple / blue-violet
-      return { top: '#311a63', bot: '#170b33', accent: '#38bdf8', border: '#7c3aed', label: 'SYNTH' };
+      // EHX Bass Micro Synth white chassis
+      return { top: '#f2f4f7', bot: '#d4d9e1', accent: '#ef4444', border: '#cbd5e1', label: 'SYNTH', lightChassis: true };
     case 'amp_nam':
-      // Generic unbranded bass preamp/amp module
-      return { top: '#26221e', bot: '#141210', accent: '#f59e0b', border: '#78716c', label: 'AMP NAM' };
+      // Markbass-inspired black + yellow-amber faceplate (100% unbranded)
+      return { top: '#1b1c20', bot: '#0d0e11', accent: '#eab308', border: '#ca8a04', label: 'AMP NAM' };
     case 'cab_ir':
-      // Generic unbranded cabinet/IR module
-      return { top: '#1d1f23', bot: '#101114', accent: '#fbbf24', border: '#52525b', label: 'CAB IR' };
+      // Hartke 410XL-inspired black cab + silver aluminum cones (100% unbranded)
+      return { top: '#181a1e', bot: '#0b0c0f', accent: '#e2e8f0', border: '#3f3f46', label: 'CAB IR' };
     case 'tuner':
-      // TC Electronic PolyTune 3 inspired pearl-white tuner (kept intact)
+      // Approved PolyTune 3
       return { top: '#f4f6f8', bot: '#d7dce3', accent: '#009FE3', border: '#cbd5e1', label: 'POLYTUNE', lightChassis: true };
     case 'split':
       return { top: '#14263a', bot: '#0b1521', accent: '#60a5fa', border: '#3b82f6', label: 'SPLIT' };
@@ -84,33 +90,53 @@ function getPalette(slot: SlotState): {
 function renderCustomGraphic(slot: SlotState, accent: string): string {
   switch (slot.type) {
     case 'gate':
-      // Gate threshold & open/closed indicator bar
       return `
         <rect x="20" y="47" width="48" height="14" rx="3" fill="#0b0d11" stroke="rgba(255,255,255,0.12)" stroke-width="0.8" />
         <line x1="25" y1="54" x2="48" y2="54" stroke="${accent}" stroke-width="2.2" stroke-linecap="round" />
         <circle cx="59" cy="54" r="2.2" fill="#34d399" />
       `;
-    case 'comp':
-      // 5-LED Gain Reduction meter bar (bass compressor style)
+    case 'comp': {
+      // Hyper Luminal: center GR LED row + Ratio knob with dot scale below
+      const ratios = [1.5, 2, 4, 8, 12];
+      const activeLeds = 4;
+      const grLeds = Array.from({ length: 8 }, (_, i) => {
+        const cx = 19 + i * 7.1;
+        const on = i < activeLeds;
+        return `<circle cx="${cx.toFixed(1)}" cy="40" r="1.8" fill="${on ? '#38bdf8' : '#26303d'}" />`;
+      }).join('');
+
+      const ratioVal = slot.params.ratio ?? 4.5;
+      const ratioNorm = (ratioVal - 1.5) / (12 - 1.5);
+      const ratioAngle = -135 + Math.max(0, Math.min(1, ratioNorm)) * 270;
+      const ratioDots = ratios
+        .map((_, i) => {
+          const deg = -120 + i * 60;
+          const rad = ((deg - 90) * Math.PI) / 180;
+          const dx = 44 + Math.cos(rad) * 10.5;
+          const dy = 58 + Math.sin(rad) * 10.5;
+          return `<circle cx="${dx.toFixed(1)}" cy="${dy.toFixed(1)}" r="1" fill="rgba(255,255,255,0.4)" />`;
+        })
+        .join('');
+
       return `
-        <rect x="19" y="47" width="50" height="14" rx="3" fill="#090d14" stroke="rgba(255,255,255,0.14)" stroke-width="0.8" />
-        <circle cx="27" cy="54" r="2.2" fill="#34d399" />
-        <circle cx="35.5" cy="54" r="2.2" fill="#34d399" />
-        <circle cx="44" cy="54" r="2.2" fill="#fbbf24" />
-        <circle cx="52.5" cy="54" r="2.2" fill="#f97316" opacity="0.35" />
-        <circle cx="61" cy="54" r="2.2" fill="#ef4444" opacity="0.25" />
+        <rect x="13" y="35.5" width="62" height="9" rx="2.5" fill="#090c10" stroke="rgba(255,255,255,0.1)" stroke-width="0.7" />
+        ${grLeds}
+        ${ratioDots}
+        ${renderKnob({ x: 44, y: 58, r: 6.8, angleDeg: ratioAngle }, '#e2e8f0')}
       `;
-    case 'oc5':
-      // Recessed dark control band + Vintage/Clean mode switch
+    }
+    case 'oc5': {
+      // Boss OC-5: VINT / POLY slide switch + recessed label band
+      const isPoly = (slot.params.mode ?? 0) >= 0.5;
       return `
-        <rect x="8" y="45" width="72" height="16" rx="3" fill="#1e293b" />
-        <text x="24" y="55.5" text-anchor="middle" fill="#94a3b8" font-family="monospace" font-size="6.5" font-weight="700">VINT</text>
-        <rect x="38" y="49.5" width="12" height="7" rx="3.5" fill="#0f172a" stroke="rgba(255,255,255,0.25)" stroke-width="0.7" />
-        <circle cx="${(slot.params.mode ?? 0) >= 0.5 ? 46 : 42}" cy="53" r="2.2" fill="${accent}" />
-        <text x="64" y="55.5" text-anchor="middle" fill="#94a3b8" font-family="monospace" font-size="6.5" font-weight="700">POLY</text>
+        <rect x="10" y="42" width="68" height="16" rx="2.5" fill="#23170f" stroke="rgba(255,255,255,0.14)" stroke-width="0.7" />
+        <text x="23" y="52.5" text-anchor="middle" fill="#e2e8f0" font-family="monospace" font-size="6" font-weight="700">VINT</text>
+        <rect x="36" y="46.5" width="16" height="7" rx="2" fill="#0f0a07" stroke="rgba(255,255,255,0.22)" stroke-width="0.7" />
+        <rect x="${isPoly ? 44 : 38}" y="47.5" width="6" height="5" rx="1" fill="${accent}" />
+        <text x="65" y="52.5" text-anchor="middle" fill="#e2e8f0" font-family="monospace" font-size="6" font-weight="700">POLY</text>
       `;
+    }
     case 'pitch': {
-      // Compact semitone 7-segment style window on crimson Drop-inspired chassis
       const st = Math.round(slot.params.semitones ?? 12);
       const txt = st > 0 ? `+${st}` : `${st}`;
       return `
@@ -118,29 +144,71 @@ function renderCustomGraphic(slot: SlotState, accent: string): string {
         <text x="44" y="57.5" text-anchor="middle" fill="#f87171" font-family="monospace" font-size="11" font-weight="700">${txt}</text>
       `;
     }
-    case 'synth':
-      // Saw + resonant Ladder filter sweep on electric purple synth chassis
+    case 'synth': {
+      // EHX Bass Micro Synth: black central faceplate with white vertical sliders + green/black bottom blocks
+      const sliderVals = [
+        (slot.params.dry_level ?? 20) / 100,
+        (slot.params.sub_level ?? 80) / 100,
+        (slot.params.saw_level ?? 65) / 100,
+        (slot.params.square_level ?? 35) / 100,
+        (slot.params.cutoff_hz ?? 320) / 4000,
+        (slot.params.resonance ?? 48) / 95,
+        (slot.params.env_amount ?? 75) / 100,
+      ];
+      const sliders = sliderVals
+        .map((v, i) => {
+          const x = 16 + i * 9.2;
+          const clamped = Math.max(0, Math.min(1, v));
+          const capY = 53 - clamped * 27;
+          return `
+            <line x1="${x.toFixed(1)}" y1="24" x2="${x.toFixed(1)}" y2="55" stroke="rgba(255,255,255,0.28)" stroke-width="1.3" stroke-linecap="round" />
+            <rect x="${(x - 2.6).toFixed(1)}" y="${capY.toFixed(1)}" width="5.2" height="3.2" rx="0.8" fill="#f8fafc" />
+          `;
+        })
+        .join('');
+
       return `
-        <rect x="18" y="46" width="52" height="15" rx="3" fill="#0d071c" stroke="rgba(56,189,248,0.3)" stroke-width="0.8" />
-        <path d="M 23 57 L 30 49 L 30 57 L 37 49 L 37 57 L 44 57 Q 51 57 54 49 Q 57 55 65 57" fill="none" stroke="${accent}" stroke-width="1.4" stroke-linejoin="round" />
+        <rect x="10" y="16" width="68" height="46" rx="3" fill="#101216" stroke="#334155" stroke-width="0.9" />
+        ${sliders}
+        <!-- Green / black blocks strip -->
+        <rect x="12" y="65" width="12" height="6" rx="1" fill="#16a34a" />
+        <rect x="26" y="65" width="12" height="6" rx="1" fill="#111827" />
+        <rect x="40" y="65" width="12" height="6" rx="1" fill="#16a34a" />
+        <rect x="54" y="65" width="12" height="6" rx="1" fill="#111827" />
+        <rect x="68" y="65" width="8" height="6" rx="1" fill="#16a34a" />
       `;
+    }
     case 'amp_nam':
-      // Generic unbranded preamp faceplate indicator
+      // Markbass-inspired black + yellow-amber stripes (100% unbranded)
       return `
-        <rect x="15" y="48" width="58" height="13" rx="2.5" fill="#0e0c0a" stroke="rgba(245,158,11,0.25)" stroke-width="0.8" />
-        <line x1="20" y1="54.5" x2="68" y2="54.5" stroke="${accent}" stroke-width="1.2" opacity="0.55" stroke-dasharray="3 2" />
+        <rect x="8" y="13" width="72" height="2.5" rx="1" fill="#eab308" />
+        <rect x="8" y="61" width="72" height="2.5" rx="1" fill="#eab308" />
+        <rect x="15" y="44" width="58" height="12" rx="2" fill="#090a0c" stroke="rgba(234,179,8,0.35)" stroke-width="0.8" />
+        <line x1="20" y1="50" x2="68" y2="50" stroke="#eab308" stroke-width="1.4" opacity="0.7" />
       `;
     case 'cab_ir':
-      // Generic unbranded minimalist acoustic grille mesh
+      // Hartke 410XL-inspired 4 silver aluminum speaker cones + corner brackets (100% unbranded)
       return `
-        <rect x="16" y="42" width="56" height="22" rx="3" fill="#0b0c0e" stroke="rgba(255,255,255,0.14)" stroke-width="0.8" />
-        <line x1="18" y1="47" x2="70" y2="47" stroke="rgba(255,255,255,0.12)" stroke-width="1" />
-        <line x1="18" y1="51" x2="70" y2="51" stroke="rgba(255,255,255,0.12)" stroke-width="1" />
-        <line x1="18" y1="55" x2="70" y2="55" stroke="rgba(255,255,255,0.12)" stroke-width="1" />
-        <line x1="18" y1="59" x2="70" y2="59" stroke="rgba(255,255,255,0.12)" stroke-width="1" />
+        <!-- Corner brackets -->
+        <path d="M 5 14 L 5 5 L 14 5 M 74 5 L 83 5 L 83 14 M 5 114 L 5 123 L 14 123 M 74 123 L 83 123 L 83 114" fill="none" stroke="#64748b" stroke-width="2" stroke-linecap="round" />
+        <!-- Dark grille + 4 aluminum cones -->
+        <rect x="14" y="14" width="60" height="54" rx="4" fill="#090a0d" stroke="rgba(255,255,255,0.16)" stroke-width="0.9" />
+        ${[
+          { cx: 30, cy: 29 },
+          { cx: 58, cy: 29 },
+          { cx: 30, cy: 53 },
+          { cx: 58, cy: 53 },
+        ]
+          .map(
+            (s) => `
+          <circle cx="${s.cx}" cy="${s.cy}" r="10.5" fill="url(#aluCone)" stroke="#334155" stroke-width="0.8" />
+          <circle cx="${s.cx}" cy="${s.cy}" r="3.4" fill="#0f172a" />
+        `,
+          )
+          .join('')}
       `;
     case 'tuner': {
-      // PolyTune 3 black LED matrix display (kept intact)
+      // Approved PolyTune 3
       const dots = [
         { cx: 23, cy: 36, c: '#ef4444', on: false },
         { cx: 28, cy: 30, c: '#f97316', on: false },
@@ -183,36 +251,55 @@ function renderCustomGraphic(slot: SlotState, accent: string): string {
 }
 
 function renderKnobsForPedal(slot: SlotState, accent: string, lightChassis = false): string {
-  if (slot.type === 'tuner' || slot.type === 'split') return '';
+  // Tuner, Synth (vertical sliders), CabIR (4x10 grille), Split have no top rotary knobs
+  if (
+    slot.type === 'tuner' ||
+    slot.type === 'synth' ||
+    slot.type === 'cab_ir' ||
+    slot.type === 'split'
+  ) {
+    return '';
+  }
+
+  if (slot.type === 'comp') {
+    // Hyper Luminal: 4 knobs at top (Blend, Time, Output, Comp)
+    const angles = computeKnobAngles(slot, 4);
+    const coords = [
+      { x: 18, y: 23, r: 6 },
+      { x: 35.3, y: 23, r: 6 },
+      { x: 52.6, y: 23, r: 6 },
+      { x: 70, y: 23, r: 6 },
+    ];
+    return coords.map((c, i) => renderKnob({ ...c, angleDeg: angles[i] }, '#e2e8f0')).join('');
+  }
+
+  if (slot.type === 'oc5') {
+    // Boss OC-5: 4 top knobs (Direct, +1, -1, -2)
+    const angles = computeKnobAngles(slot, 4);
+    const coords = [
+      { x: 18, y: 25, r: 6 },
+      { x: 35.3, y: 25, r: 6 },
+      { x: 52.6, y: 25, r: 6 },
+      { x: 70, y: 25, r: 6 },
+    ];
+    return coords.map((c, i) => renderKnob({ ...c, angleDeg: angles[i] }, accent)).join('');
+  }
+
+  if (slot.type === 'amp_nam') {
+    // Markbass-inspired unbranded: mix of dark knobs and yellow-amber knobs
+    const angles = computeKnobAngles(slot, 4);
+    const coords = [
+      { x: 20, y: 29, r: 6.5, amberCap: true },
+      { x: 36, y: 29, r: 6.5, amberCap: false },
+      { x: 52, y: 29, r: 6.5, amberCap: false },
+      { x: 68, y: 29, r: 6.5, amberCap: true },
+    ];
+    return coords.map((c, i) => renderKnob({ ...c, angleDeg: angles[i] }, '#eab308')).join('');
+  }
 
   if (slot.type === 'merge') {
     const angles = computeKnobAngles(slot, 1);
     return renderKnob({ x: 44, y: 24, r: 8, angleDeg: angles[0] }, accent, lightChassis);
-  }
-
-  if (slot.type === 'amp_nam' || slot.type === 'synth') {
-    const angles = computeKnobAngles(slot, 4);
-    const coords = [
-      { x: 20, y: 24, r: 6.5 },
-      { x: 36, y: 24, r: 6.5 },
-      { x: 52, y: 24, r: 6.5 },
-      { x: 68, y: 24, r: 6.5 },
-    ];
-    return coords
-      .map((c, i) => renderKnob({ ...c, angleDeg: angles[i] }, accent, lightChassis))
-      .join('');
-  }
-
-  if (slot.type === 'comp' || slot.type === 'oc5') {
-    const angles = computeKnobAngles(slot, 3);
-    const coords = [
-      { x: 22, y: 26, r: 7 },
-      { x: 44, y: 22, r: 7 },
-      { x: 66, y: 26, r: 7 },
-    ];
-    return coords
-      .map((c, i) => renderKnob({ ...c, angleDeg: angles[i] }, accent, lightChassis))
-      .join('');
   }
 
   const angles = computeKnobAngles(slot, 2);
@@ -220,6 +307,29 @@ function renderKnobsForPedal(slot: SlotState, accent: string, lightChassis = fal
     renderKnob({ x: 29, y: 26, r: 7.5, angleDeg: angles[0] }, accent, lightChassis),
     renderKnob({ x: 59, y: 26, r: 7.5, angleDeg: angles[1] }, accent, lightChassis),
   ].join('');
+}
+
+function renderFootswitch(slot: SlotState, ledFill: string, ledGlow: string): string {
+  if (slot.type === 'oc5') {
+    // Boss OC-5 wide rectangular rubberized footswitch pad at bottom
+    return `
+      ${ledGlow}
+      <circle cx="44" cy="65" r="3.2" fill="${ledFill}" stroke="rgba(0,0,0,0.65)" stroke-width="0.8" />
+      <rect x="13" y="84" width="62" height="33" rx="5" fill="#181512" stroke="rgba(255,255,255,0.2)" stroke-width="0.9" />
+      <rect x="17" y="88" width="54" height="25" rx="3" fill="#221e1a" />
+      <line x1="25" y1="96" x2="63" y2="96" stroke="rgba(255,255,255,0.12)" stroke-width="1.2" />
+      <line x1="25" y1="101" x2="63" y2="101" stroke="rgba(255,255,255,0.12)" stroke-width="1.2" />
+      <line x1="25" y1="106" x2="63" y2="106" stroke="rgba(255,255,255,0.12)" stroke-width="1.2" />
+    `;
+  }
+
+  return `
+    ${ledGlow}
+    <circle cx="44" cy="86" r="3.4" fill="${ledFill}" stroke="rgba(0,0,0,0.6)" stroke-width="0.8" />
+    <circle cx="44" cy="105" r="11" fill="rgba(0,0,0,0.45)" />
+    <circle cx="44" cy="105" r="9.5" fill="url(#stompGrad)" stroke="rgba(255,255,255,0.25)" stroke-width="0.9" />
+    <circle cx="44" cy="105" r="5.5" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="0.7" />
+  `;
 }
 
 export function renderPedalSvg(
@@ -231,8 +341,9 @@ export function renderPedalSvg(
   const gradId = `chassis-${slot.id}-${index}`;
   const isActive = !slot.bypassed;
   const ledFill = isActive ? pal.accent : '#262b33';
+  const ledY = slot.type === 'oc5' ? 65 : 86;
   const ledGlow = isActive
-    ? `<circle cx="44" cy="86" r="7" fill="${pal.accent}" opacity="0.28" />`
+    ? `<circle cx="44" cy="${ledY}" r="7" fill="${pal.accent}" opacity="0.28" />`
     : '';
   const slotTag = inParallel
     ? `${String(index + 1).padStart(2, '0')}·${slot.lane}`
@@ -240,6 +351,7 @@ export function renderPedalSvg(
 
   const labelFill = pal.lightChassis ? '#1e293b' : '#f1f5f9';
   const idxFill = pal.lightChassis ? 'rgba(15,23,42,0.45)' : 'rgba(255,255,255,0.36)';
+  const labelY = slot.type === 'synth' ? 80 : 77;
 
   return `
     <svg class="pedal-svg" viewBox="0 0 88 128" width="88" height="128" aria-hidden="true">
@@ -256,6 +368,15 @@ export function renderPedalSvg(
           <stop offset="0%" stop-color="#334155" />
           <stop offset="100%" stop-color="#0f172a" />
         </linearGradient>
+        <linearGradient id="knobGradAmber" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#facc15" />
+          <stop offset="100%" stop-color="#ca8a04" />
+        </linearGradient>
+        <radialGradient id="aluCone" cx="40%" cy="35%" r="65%">
+          <stop offset="0%" stop-color="#f8fafc" />
+          <stop offset="55%" stop-color="#94a3b8" />
+          <stop offset="100%" stop-color="#475569" />
+        </radialGradient>
         <radialGradient id="stompGrad" cx="35%" cy="30%" r="70%">
           <stop offset="0%" stop-color="#94a3b8" />
           <stop offset="55%" stop-color="#334155" />
@@ -285,18 +406,12 @@ export function renderPedalSvg(
       ${
         slot.type === 'tuner'
           ? ''
-          : `<text x="44" y="75" text-anchor="middle" fill="${labelFill}" font-family="Inter, sans-serif" font-size="9.5" font-weight="700" letter-spacing="0.06em">${pal.label}</text>`
+          : `<text x="44" y="${labelY}" text-anchor="middle" fill="${labelFill}" font-family="Inter, sans-serif" font-size="9" font-weight="700" letter-spacing="0.06em">${pal.label}</text>`
       }
       <text x="14" y="117" fill="${idxFill}" font-family="monospace" font-size="7.5">${slotTag}</text>
 
-      <!-- Status LED Jewel -->
-      ${ledGlow}
-      <circle cx="44" cy="86" r="3.4" fill="${ledFill}" stroke="rgba(0,0,0,0.6)" stroke-width="0.8" />
-
-      <!-- Metallic Stomp Footswitch -->
-      <circle cx="44" cy="105" r="11" fill="rgba(0,0,0,0.45)" />
-      <circle cx="44" cy="105" r="9.5" fill="url(#stompGrad)" stroke="rgba(255,255,255,0.25)" stroke-width="0.9" />
-      <circle cx="44" cy="105" r="5.5" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="0.7" />
+      <!-- Status LED & Footswitch -->
+      ${renderFootswitch(slot, ledFill, ledGlow)}
     </svg>
   `;
 }
