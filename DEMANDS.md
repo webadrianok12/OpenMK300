@@ -14,7 +14,7 @@ Legenda: `[ ]` Pendente | `[~]` Em andamento | `[x]` Concluída | `[!]` Bloquead
 - [x] `DSP-02` Motor de cadeia livre com 16 slots + split paralelo A/B com mix dry/wet e inversão de fase + passar `./scripts/verify.sh DSP-02`
 - [x] `DSP-03` Bloco `NoiseGate` com histerese (open/close threshold), hold e rampa anti-click + passar `./scripts/verify.sh DSP-03`
 - [x] `DSP-04` Bloco `Compressor` óptico/VCA otimizado para graves (com sidechain HPF opcional para preservar subgrave) + passar `./scripts/verify.sh DSP-04`
-- [ ] `DSP-05` **[HITL]** Bloco `SubOctaver` estilo analógico (OC-2 / MXR) validado em `./scripts/verify.sh DSP-05` + pronto para escuta humana
+- [x] `DSP-05` **[HITL]** Bloco `SubOctaver` estilo analógico (OC-2 / MXR) validado em `./scripts/verify.sh DSP-05` + pronto para escuta humana
 - [ ] `DSP-06` **[HITL]** Bloco `PitchShifter` monofônico (YIN + PSOLA) para oitava acima (+12) e drop tuning (-1 a -5 semitons) + passar `./scripts/verify.sh DSP-06`
 - [ ] `DSP-07` **[HITL]** Bloco `BassSynth` monofônico (oscilador Saw/Square PolyBLEP + Sub -1 + filtro Ladder ressonante controlado por envelope)
 - [ ] `DSP-08` Modo live em tempo real no `pc-harness` (48 kHz / 64 samples) com seleção de cadeia (`Gate -> Comp -> SubOctaver`) e troca de parâmetros via terminal

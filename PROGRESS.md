@@ -4,10 +4,16 @@
 
 ## Estado Atual
 - **Fase ativa:** Fase 2 — Motor DSP Livre em C99 `pi32v2`-ready
-- **Última demanda concluída:** `DSP-04`
-- **Bloqueios abertos:** Portão `[HITL]` `HW-02` adiado temporariamente; loop DSP em curso até `[HITL]` `DSP-05`
+- **Última demanda concluída:** `DSP-05`
+- **Bloqueios abertos:** Portão `[HITL]` `DSP-05` — aguardando audição humana de `out/octaver_a1.wav` (`fixtures/bass_real.wav` ausente); portão `[HITL]` `HW-02` também adiado aguardando fotos da PCB
 
 ## Log de Iterações
+### [2026-12-08] `DSP-05` — Iteração 1/6
+- **Hipótese / Ação:** Implementados `core-dsp/include/dsp_octaver.h` e `core-dsp/src/dsp_octaver.c` (`SubOctaver` estilo analógico OC-2/MXR em `f32` puro com LPF detector 2 polos 170 Hz, DC block 15 Hz, Schmitt zero-crossing com histerese adaptativa e trava de 160 amostras, flip-flop Sub -1/-2, LPF musical 2 polos e VCA controlado pelo envelope 0.4ms/10ms do sinal seco), integrados em `DspChain` e `--preset octaver`, com testes unitários (`55 Hz A1`, `41.2 Hz E1`, `Sub -2`, NaN/Inf).
+- **Comando de verificação:** `./scripts/verify.sh DSP-05`
+- **Resultado:** PASS (`exit 0`; `pi32v2` cross-compile + `nm`: OK 4 objetos; unit tests PASS; `verify_dsp.py octaver`: `peak=0.584`, `rms_dry=0.19775`, `rms_wet=0.26396`, `latency_ms=2.25`, `f0_dry_hz=55.05`, `f0_wet_hz=27.51`, `f0_ratio=0.5`; benchmark 10s = `9 ms` < `200 ms`).
+- **Próximo passo:** **PARAR no portão `[HITL]` (`DSP-05`)** para audição humana de `out/octaver_a1.wav`.
+
 ### [2026-12-08] `DSP-04` — Iteração 1/6
 - **Hipótese / Ação:** Criados `core-dsp/include/dsp_comp.h` e `core-dsp/src/dsp_comp.c` (`Compressor` óptico/VCA para graves com sidechain HPF 1ª ordem + piso de pico `0.65*|dry|`, soft knee 6 dB, attack/release independentes e makeup), integrados em `DspChain` e `--preset comp` (`-18 dB, 4.5:1, atk 0.5 ms, rel 120 ms, makeup +4 dB, sc_hpf 90 Hz`), com testes unitários de redução de crest factor e preservação de subgrave `41.2 Hz`.
 - **Comando de verificação:** `./scripts/verify.sh DSP-04`

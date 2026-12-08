@@ -4,6 +4,7 @@
 #include "dsp_comp.h"
 #include "dsp_gate.h"
 #include "dsp_math.h"
+#include "dsp_octaver.h"
 #include "dsp_types.h"
 
 typedef enum {
@@ -37,6 +38,7 @@ typedef struct {
         DspGainEq gain_eq;
         DspNoiseGate gate;
         DspCompressor comp;
+        DspSubOctaver octaver;
         DspMergeParams merge;
     } params;
 } DspSlot;

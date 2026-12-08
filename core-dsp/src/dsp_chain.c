@@ -48,6 +48,9 @@ static void process_block_64(DspChain *chain, float *buf, uint32_t n) {
             case DSP_SLOT_COMPRESSOR:
                 dsp_comp_process(&slot->params.comp, buf, n);
                 break;
+            case DSP_SLOT_SUB_OCTAVER:
+                dsp_octaver_process(&slot->params.octaver, buf, n);
+                break;
             case DSP_SLOT_SPLIT:
                 for (i = 0; i < n; ++i) {
                     chain->split_in[i] = buf[i];
@@ -100,6 +103,8 @@ void dsp_chain_reset(DspChain *chain) {
             dsp_gate_reset(&chain->slots[i].params.gate);
         } else if (chain->slots[i].type == DSP_SLOT_COMPRESSOR) {
             dsp_comp_reset(&chain->slots[i].params.comp);
+        } else if (chain->slots[i].type == DSP_SLOT_SUB_OCTAVER) {
+            dsp_octaver_reset(&chain->slots[i].params.octaver);
         }
     }
     for (i = 0; i < DSP_BLOCK_SIZE; ++i) {

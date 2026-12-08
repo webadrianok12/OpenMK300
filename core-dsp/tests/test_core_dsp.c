@@ -231,12 +231,115 @@ static void test_compressor(void) {
     }
 }
 
+static float count_rising_zc_hz(const float *sig, uint32_t start, uint32_t end) {
+    uint32_t i;
+    uint32_t crossings = 0u;
+    uint32_t first_idx = 0u;
+    uint32_t last_idx = 0u;
+    for (i = start + 1u; i < end; ++i) {
+        if (sig[i - 1u] <= 0.0f && sig[i] > 0.0f) {
+            if (crossings == 0u) {
+                first_idx = i;
+            }
+            last_idx = i;
+            crossings++;
+        }
+    }
+    if (crossings < 2u || last_idx <= first_idx) {
+        return 0.0f;
+    }
+    return ((float)(crossings - 1u) * DSP_SAMPLE_RATE) / (float)(last_idx - first_idx);
+}
+
+static void test_sub_octaver(void) {
+    DspSubOctaver oct;
+    float buf[DSP_BLOCK_SIZE];
+    float out_all[48000];
+    uint32_t i;
+    float f0_sub1_a1;
+    float f0_sub1_e1;
+    float f0_sub2_a1;
+    float peak = 0.0f;
+
+    /* 1. 55 Hz (A1) with harmonics -> Sub -1 (~27.5 Hz) */
+    dsp_octaver_init(&oct, 0.0f, 1.0f, 0.0f, 280.0f);
+    for (i = 0; i < 48000u; i += DSP_BLOCK_SIZE) {
+        uint32_t k;
+        for (k = 0; k < DSP_BLOCK_SIZE; ++k) {
+            float t = (float)(i + k) / DSP_SAMPLE_RATE;
+            buf[k] = 0.5f * (dsp_sinf(DSP_TWO_PI * 55.0f * t) +
+                             0.5f * dsp_sinf(DSP_TWO_PI * 110.0f * t) +
+                             0.25f * dsp_sinf(DSP_TWO_PI * 165.0f * t));
+        }
+        dsp_octaver_process(&oct, buf, DSP_BLOCK_SIZE);
+        for (k = 0; k < DSP_BLOCK_SIZE; ++k) {
+            CHECK(isfinite(buf[k]), "octaver A1 finite output");
+            if (fabsf(buf[k]) > peak) {
+                peak = fabsf(buf[k]);
+            }
+            out_all[i + k] = buf[k];
+        }
+    }
+    f0_sub1_a1 = count_rising_zc_hz(out_all, 24000u, 48000u);
+    CHECK(f0_sub1_a1 >= 26.0f && f0_sub1_a1 <= 29.0f, "octaver A1 Sub -1 near 27.5 Hz");
+    CHECK(peak <= 0.99f, "octaver peak below 0.99");
+
+    /* 2. 41.2 Hz (E1) with harmonics -> Sub -1 (~20.6 Hz) */
+    dsp_octaver_init(&oct, 0.0f, 1.0f, 0.0f, 280.0f);
+    for (i = 0; i < 48000u; i += DSP_BLOCK_SIZE) {
+        uint32_t k;
+        for (k = 0; k < DSP_BLOCK_SIZE; ++k) {
+            float t = (float)(i + k) / DSP_SAMPLE_RATE;
+            buf[k] = 0.5f * (dsp_sinf(DSP_TWO_PI * 41.2f * t) +
+                             0.5f * dsp_sinf(DSP_TWO_PI * 82.4f * t) +
+                             0.25f * dsp_sinf(DSP_TWO_PI * 123.6f * t));
+        }
+        dsp_octaver_process(&oct, buf, DSP_BLOCK_SIZE);
+        memcpy(out_all + i, buf, sizeof(buf));
+    }
+    f0_sub1_e1 = count_rising_zc_hz(out_all, 24000u, 48000u);
+    CHECK(f0_sub1_e1 >= 19.0f && f0_sub1_e1 <= 22.0f, "octaver E1 Sub -1 near 20.6 Hz");
+
+    /* 3. 55 Hz (A1) -> Sub -2 (~13.75 Hz) */
+    dsp_octaver_init(&oct, 0.0f, 0.0f, 1.0f, 220.0f);
+    for (i = 0; i < 48000u; i += DSP_BLOCK_SIZE) {
+        uint32_t k;
+        for (k = 0; k < DSP_BLOCK_SIZE; ++k) {
+            float t = (float)(i + k) / DSP_SAMPLE_RATE;
+            buf[k] = 0.5f * dsp_sinf(DSP_TWO_PI * 55.0f * t);
+        }
+        dsp_octaver_process(&oct, buf, DSP_BLOCK_SIZE);
+        memcpy(out_all + i, buf, sizeof(buf));
+    }
+    f0_sub2_a1 = count_rising_zc_hz(out_all, 24000u, 48000u);
+    CHECK(f0_sub2_a1 >= 12.5f && f0_sub2_a1 <= 15.0f, "octaver A1 Sub -2 near 13.75 Hz");
+
+    /* 4. NaN/Inf safety */
+    {
+        union {
+            uint32_t u;
+            float f;
+        } nan_v, inf_v;
+        nan_v.u = 0x7FC00000u;
+        inf_v.u = 0x7F800000u;
+        dsp_octaver_init(&oct, 0.5f, 1.0f, 0.5f, 280.0f);
+        for (i = 0; i < DSP_BLOCK_SIZE; ++i) {
+            buf[i] = (i & 1u) ? nan_v.f : inf_v.f;
+        }
+        dsp_octaver_process(&oct, buf, DSP_BLOCK_SIZE);
+        for (i = 0; i < DSP_BLOCK_SIZE; ++i) {
+            CHECK(isfinite(buf[i]), "octaver sanitizes NaN/Inf input");
+        }
+    }
+}
+
 int main(void) {
     test_dsp_math();
     test_passthrough();
     test_chain_16_and_split_ab();
     test_noise_gate();
     test_compressor();
+    test_sub_octaver();
     if (g_failures > 0) {
         fprintf(stderr, "Tests failed: %d\n", g_failures);
         return 1;
