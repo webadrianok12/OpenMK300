@@ -1,0 +1,16 @@
+# DEMANDS.md — Fila de Execução
+
+Legenda: `[ ]` Pendente | `[~]` Em andamento | `[x]` Concluída | `[!]` Bloqueada | `[HITL]` Parar para validação humana ao concluir
+
+## Fase 1 — Descoberta de Hardware (Trilha B)
+- [ ] `HW-01` Criar/executar script de triagem `.fwsc` sobre o firmware oficial em `firmware_dump/` e gerar `docs/FW_TRIAGE_REPORT.md` (Spec: `specs/SPEC_FASE_1.md` | Skill: `skills/fw-triage/SKILL.md`)
+- [ ] `HW-02` **[HITL]** Consolidar `docs/HARDWARE.md` após foto da PCB e decisão de Go/No-Go da toolchain
+
+## Fase 2 — Motor DSP Livre no PC (Trilha A)
+- [ ] `DSP-01` Bootstrap do workspace Rust (`core-dsp` `#![no_std]` + `pc-harness` CLI WAV) + passar `./scripts/verify.sh DSP-01` (Spec: `specs/SPEC_FASE_2.md`)
+- [ ] `DSP-02` Motor de cadeia livre com 16 slots + split paralelo A/B com mix dry/wet e inversão de fase + passar `./scripts/verify.sh DSP-02`
+- [ ] `DSP-03` Bloco `NoiseGate` com histerese (open/close threshold), hold e rampa anti-click + passar `./scripts/verify.sh DSP-03`
+- [ ] `DSP-04` Bloco `Compressor` óptico/VCA otimizado para graves (com sidechain HPF opcional para preservar subgrave) + passar `./scripts/verify.sh DSP-04`
+- [ ] `DSP-05` **[HITL]** Bloco `SubOctaver` estilo analógico (OC-2 / MXR) validado em `./scripts/verify.sh DSP-05` + pronto para escuta humana
+- [ ] `DSP-06` **[HITL]** Bloco `PitchShifter` monofônico (YIN + PSOLA) para oitava acima (+12) e drop tuning (-1 a -5 semitons) + passar `./scripts/verify.sh DSP-06`
+- [ ] `DSP-07` Modo live em tempo real no `pc-harness` (`cpal` 48 kHz / 64 samples) com seleção de cadeia (`Gate -> Comp -> SubOctaver`) e troca de parâmetros via terminal

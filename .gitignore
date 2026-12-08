@@ -1,0 +1,21 @@
+# Rust
+target/
+Cargo.lock
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Audio outputs temporários
+out/
+*.tmp.wav
+
+# Firmware dumps pesados / backups proprietários (não subir em repo público)
+firmware_dump/*.fwsc
+firmware_dump/*.bin
+firmware_dump/*.dump
+
+# OS / Editors
+.DS_Store
+*.swp
