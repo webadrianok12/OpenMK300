@@ -1,4 +1,5 @@
 #include "dsp_chain.h"
+#include "live_audio.h"
 #include "wav_io.h"
 
 #include <stdio.h>
@@ -207,6 +208,58 @@ static int configure_preset(DspChain *chain, const char *preset) {
         dsp_tuner_init(&chain->slots[0].params.tuner, &tp);
         return 0;
     }
+    if (strcmp(preset, "live_rig") == 0) {
+        dsp_octaver_params_t op;
+        dsp_pitch_params_t pp;
+        dsp_synth_params_t sp;
+        dsp_amp_nam_params_t np;
+        dsp_cab_ir_params_t cp;
+        dsp_tuner_params_t tp;
+
+        chain->slots[0].type = DSP_SLOT_NOISE_GATE;
+        dsp_gate_init(&chain->slots[0].params.gate, -38.0f, -46.0f, 2.0f, 60.0f, 80.0f, -65.0f);
+
+        chain->slots[1].type = DSP_SLOT_COMPRESSOR;
+        dsp_comp_init(&chain->slots[1].params.comp, -18.0f, 4.0f, 0.5f, 120.0f, 3.0f, 90.0f, 1.0f);
+
+        dsp_octaver_default_params(&op);
+        op.dry_level = 0.8f;
+        op.sub1_level = 0.7f;
+        chain->slots[2].type = DSP_SLOT_SUB_OCTAVER;
+        chain->slots[2].bypassed = true;
+        dsp_octaver_init(&chain->slots[2].params.octaver, &op);
+
+        dsp_pitch_default_params(&pp);
+        pp.semitones = 12;
+        pp.mix = 0.5f;
+        chain->slots[3].type = DSP_SLOT_PITCH_SHIFTER;
+        chain->slots[3].bypassed = true;
+        dsp_pitch_init(&chain->slots[3].params.pitch, &pp);
+
+        dsp_synth_default_params(&sp);
+        chain->slots[4].type = DSP_SLOT_BASS_SYNTH;
+        chain->slots[4].bypassed = true;
+        dsp_synth_init(&chain->slots[4].params.synth, &sp);
+
+        dsp_amp_nam_default_params(&np);
+        np.input_gain_db = 4.0f;
+        np.bass_db = 2.0f;
+        np.mid_db = 1.5f;
+        np.treble_db = 1.0f;
+        chain->slots[5].type = DSP_SLOT_AMP_NAM;
+        dsp_amp_nam_init(&chain->slots[5].params.amp_nam, &np);
+
+        dsp_cab_ir_default_params(&cp);
+        chain->slots[6].type = DSP_SLOT_CAB_IR;
+        dsp_cab_ir_init(&chain->slots[6].params.cab_ir, &cp);
+
+        dsp_tuner_default_params(&tp);
+        tp.a4_hz = 440.0f;
+        tp.mute_when_active = false;
+        chain->slots[7].type = DSP_SLOT_TUNER;
+        dsp_tuner_init(&chain->slots[7].params.tuner, &tp);
+        return 0;
+    }
     return -1;
 }
 
@@ -254,6 +307,46 @@ static int load_mknam_file(const char *path, dsp_nam_model_t *m) {
     return 0;
 }
 
+static int configure_preset_with_assets(DspChain *chain, const char *preset, const char *nam_path, const char *ir_path) {
+    uint32_t s;
+    if (configure_preset(chain, preset) != 0) {
+        return -1;
+    }
+    if (nam_path != NULL) {
+        for (s = 0u; s < DSP_MAX_SLOTS; ++s) {
+            if (chain->slots[s].type == DSP_SLOT_AMP_NAM) {
+                dsp_nam_model_t m;
+                if (load_mknam_file(nam_path, &m) != 0 ||
+                    !dsp_amp_nam_load_model(&chain->slots[s].params.amp_nam, &m)) {
+                    fprintf(stderr, "Erro ao carregar .mknam: %s\n", nam_path);
+                    return -1;
+                }
+                break;
+            }
+        }
+    }
+    if (ir_path != NULL) {
+        for (s = 0u; s < DSP_MAX_SLOTS; ++s) {
+            if (chain->slots[s].type == DSP_SLOT_CAB_IR) {
+                WavData ir_wav;
+                if (wav_read_mono_f32(ir_path, &ir_wav) != 0) {
+                    fprintf(stderr, "Erro ao ler IR WAV: %s\n", ir_path);
+                    return -1;
+                }
+                if (ir_wav.sample_rate != DSP_SAMPLE_RATE_U32) {
+                    fprintf(stderr, "IR sample rate invalido (%u != 48000)\n", ir_wav.sample_rate);
+                    wav_free(&ir_wav);
+                    return -1;
+                }
+                dsp_cab_ir_load(&chain->slots[s].params.cab_ir, ir_wav.samples, (uint32_t)ir_wav.num_frames);
+                wav_free(&ir_wav);
+                break;
+            }
+        }
+    }
+    return 0;
+}
+
 static int cmd_render(const char *preset, const char *in_path, const char *out_path, const char *ir_path, const char *nam_path) {
     WavData wav;
     DspChain chain;
@@ -268,41 +361,10 @@ static int cmd_render(const char *preset, const char *in_path, const char *out_p
         wav_free(&wav);
         return 1;
     }
-    if (configure_preset(&chain, preset) != 0) {
-        fprintf(stderr, "Preset desconhecido: %s\n", preset);
+    if (configure_preset_with_assets(&chain, preset, nam_path, ir_path) != 0) {
+        fprintf(stderr, "Erro ao configurar preset/assets: %s\n", preset);
         wav_free(&wav);
         return 1;
-    }
-    if (nam_path != NULL && chain.slots[0].type == DSP_SLOT_AMP_NAM) {
-        dsp_nam_model_t m;
-        if (load_mknam_file(nam_path, &m) != 0 ||
-            !dsp_amp_nam_load_model(&chain.slots[0].params.amp_nam, &m)) {
-            fprintf(stderr, "Erro ao carregar .mknam: %s\n", nam_path);
-            wav_free(&wav);
-            return 1;
-        }
-    }
-    if (ir_path != NULL) {
-        uint32_t s;
-        for (s = 0u; s < DSP_MAX_SLOTS; ++s) {
-            if (chain.slots[s].type == DSP_SLOT_CAB_IR) {
-                WavData ir_wav;
-                if (wav_read_mono_f32(ir_path, &ir_wav) != 0) {
-                    fprintf(stderr, "Erro ao ler IR WAV: %s\n", ir_path);
-                    wav_free(&wav);
-                    return 1;
-                }
-                if (ir_wav.sample_rate != DSP_SAMPLE_RATE_U32) {
-                    fprintf(stderr, "IR sample rate invalido (%u != 48000)\n", ir_wav.sample_rate);
-                    wav_free(&ir_wav);
-                    wav_free(&wav);
-                    return 1;
-                }
-                dsp_cab_ir_load(&chain.slots[s].params.cab_ir, ir_wav.samples, (uint32_t)ir_wav.num_frames);
-                wav_free(&ir_wav);
-                break;
-            }
-        }
     }
 
     while (pos < wav.num_frames) {
@@ -379,8 +441,44 @@ int main(int argc, char **argv) {
     int i;
 
     if (argc < 2) {
-        fprintf(stderr, "Uso: %s <render|bench> [opcoes]\n", argv[0]);
+        fprintf(stderr, "Uso: %s <render|bench|live|--live|--list-devices> [opcoes]\n", argv[0]);
         return 2;
+    }
+
+    if (strcmp(argv[1], "--list-devices") == 0 || strcmp(argv[1], "list-devices") == 0) {
+        return live_list_devices();
+    }
+
+    if (strcmp(argv[1], "live") == 0 || strcmp(argv[1], "--live") == 0) {
+        LiveConfig lcfg;
+        lcfg.preset = "live_rig";
+        lcfg.nam_path = NULL;
+        lcfg.ir_path = NULL;
+        lcfg.buffer_frames = 64u;
+        lcfg.in_dev = -1;
+        lcfg.out_dev = -1;
+        lcfg.duration_sec = 0u;
+        lcfg.use_dummy = 0;
+        for (i = 2; i < argc; ++i) {
+            if (strcmp(argv[i], "--preset") == 0 && i + 1 < argc) {
+                lcfg.preset = argv[++i];
+            } else if (strcmp(argv[i], "--nam") == 0 && i + 1 < argc) {
+                lcfg.nam_path = argv[++i];
+            } else if (strcmp(argv[i], "--ir") == 0 && i + 1 < argc) {
+                lcfg.ir_path = argv[++i];
+            } else if (strcmp(argv[i], "--buffer") == 0 && i + 1 < argc) {
+                lcfg.buffer_frames = (uint32_t)atoi(argv[++i]);
+            } else if (strcmp(argv[i], "--in-dev") == 0 && i + 1 < argc) {
+                lcfg.in_dev = (int32_t)atoi(argv[++i]);
+            } else if (strcmp(argv[i], "--out-dev") == 0 && i + 1 < argc) {
+                lcfg.out_dev = (int32_t)atoi(argv[++i]);
+            } else if (strcmp(argv[i], "--duration") == 0 && i + 1 < argc) {
+                lcfg.duration_sec = (uint32_t)atoi(argv[++i]);
+            } else if (strcmp(argv[i], "--dummy") == 0) {
+                lcfg.use_dummy = 1;
+            }
+        }
+        return live_run(&lcfg, configure_preset_with_assets);
     }
 
     if (strcmp(argv[1], "render") == 0) {

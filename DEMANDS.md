@@ -20,7 +20,7 @@ Legenda: `[ ]` Pendente | `[~]` Em andamento | `[x]` Concluída | `[!]` Bloquead
 - [x] `DSP-08` Bloco `CabIR` (convolução particionada de IR 48 kHz em `f32` usando KissFFT em C puro com buffers estáticos, zero `malloc`, para arquivos `.wav` de gabinetes do Tone3000 de 1024 a 2048 amostras)
 - [x] `DSP-09` **[HITL]** Bloco `AmpNAM` (inferência `.nam` Lite / Feather / Nano do Tone3000 em kernel C99 puro, `f32`, zero `malloc`, zero `Eigen`, compatível com WaveNet / LSTM Lite/Nano, carregando pesos convertidos em array/binário compacto para teste no `pc-harness`)
 - [x] `DSP-10` Bloco `Tuner` (afinador cromático de alta precisão para contrabaixo usando YIN / MPM em C99 puro, faixa 28 Hz a 1000 Hz, precisão < ±1 cent no E1 41.2 Hz e B0 30.8 Hz, retorno de nota + desvio em *cents* + confiança, modo `Mute / Bypass` e calibração `A4` 432..445 Hz)
-- [ ] `DSP-11` Modo live em tempo real no `pc-harness` (48 kHz / 64 samples) com seleção de cadeia (`Gate -> Comp -> SubOctaver`) e troca de parâmetros via terminal
+- [x] `DSP-11` Modo live em tempo real no `pc-harness` (48 kHz / 64 samples) com seleção de cadeia (`Gate -> Comp -> SubOctaver`) e troca de parâmetros via terminal
 - [ ] `UI-01` **[HITL]** Protótipo de interface estilo **Darkglass Anagram** (visão pedalboard + zoom realista do pedal com 3 knobs alinhados aos 3 Dials físicos) em simulador LVGL/SDL2 no PC
 
 ## Fase 2.5 — Editor Web (Substituto do M-EFCS)

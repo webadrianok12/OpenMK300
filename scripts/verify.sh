@@ -98,8 +98,8 @@ if (( ${#HARNESS_SRCS[@]} == 0 )); then
   exit 1
 fi
 
-gcc -std=c99 -O2 -Wdouble-promotion -Wall -Wextra -Werror -Icore-dsp/include -Ipc-harness/src \
-  "${HARNESS_SRCS[@]}" "${CORE_SRCS[@]}" -o out/pc-harness
+gcc -std=c99 -O2 -Wdouble-promotion -Wall -Wextra -Werror -Icore-dsp/include -Ipc-harness/src -Ipc-harness/third_party \
+  "${HARNESS_SRCS[@]}" "${CORE_SRCS[@]}" -lpthread -lm -ldl -o out/pc-harness
 
 HARNESS="out/pc-harness"
 
@@ -146,6 +146,12 @@ case "$DEMAND" in
     "$HARNESS" render --preset tuner --in fixtures/bass_a1_55hz.wav --out out/tuner_a1.wav
     "$PYTHON_BIN" scripts/verify_dsp.py fixtures/bass_a1_55hz.wav out/tuner_a1.wav tuner
     ;;
+  DSP-11)
+    "$HARNESS" render --preset live_rig --in fixtures/bass_a1_55hz.wav --out out/live_rig_a1.wav
+    "$PYTHON_BIN" scripts/verify_dsp.py fixtures/bass_a1_55hz.wav out/live_rig_a1.wav live_rig
+    "$HARNESS" --list-devices
+    "$HARNESS" --live --dummy --preset live_rig --buffer 64 --duration 1
+    ;;
   ALL)
     "$HARNESS" render --preset octaver --in fixtures/bass_a1_55hz.wav --out out/octaver_a1.wav
     "$PYTHON_BIN" scripts/verify_dsp.py fixtures/bass_a1_55hz.wav out/octaver_a1.wav octaver
@@ -158,7 +164,7 @@ esac
 
 # 5. Benchmark de CPU (10s de audio em < 200ms)
 echo "[5/5] Benchmark de performance real-time..."
-if [[ "$DEMAND" == "DSP-05" || "$DEMAND" == "DSP-06" || "$DEMAND" == "DSP-07" || "$DEMAND" == "DSP-08" || "$DEMAND" == "DSP-09" || "$DEMAND" == "DSP-10" || "$DEMAND" == "ALL" ]]; then
+if [[ "$DEMAND" == "DSP-05" || "$DEMAND" == "DSP-06" || "$DEMAND" == "DSP-07" || "$DEMAND" == "DSP-08" || "$DEMAND" == "DSP-09" || "$DEMAND" == "DSP-10" || "$DEMAND" == "DSP-11" || "$DEMAND" == "ALL" ]]; then
   START_MS=$(date +%s%3N)
   "$HARNESS" bench --preset octaver --seconds 10
   END_MS=$(date +%s%3N)

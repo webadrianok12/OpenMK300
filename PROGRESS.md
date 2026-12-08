@@ -4,10 +4,16 @@
 
 ## Estado Atual
 - **Fase ativa:** Fase 2 — Motor DSP Livre em C99 `pi32v2`-ready
-- **Última demanda concluída:** `DSP-10`
-- **Bloqueios abertos:** Modo contínuo ativo na Fase 2 (pronto para iniciar `DSP-11` — modo live); portão `[HITL]` `HW-02` adiado aguardando fotos da PCB
+- **Última demanda concluída:** `DSP-11` (motor DSP Fase 2 `DSP-01`..`DSP-11` concluído)
+- **Bloqueios abertos:** Portão `[HITL]` `HW-02` adiado aguardando fotos da PCB; próxima demanda `UI-01` (`[HITL]` LVGL/SDL2) ou `WEB-01` aguardando comando
 
 ## Log de Iterações
+### [2026-12-08] `DSP-11` — Iteração 1/6
+- **Hipótese / Ação:** Incorporado `miniaudio.h` em `pc-harness/third_party/miniaudio.h` e criados `pc-harness/src/live_audio.h` e `pc-harness/src/live_audio.c` com stream duplex em tempo real (`48000 Hz`, buffer configurável `--buffer 64`, `--list-devices`, `--in-dev`, `--out-dev`, `--preset`, `--nam`, `--ir`, `--duration`, `--dummy`), comunicação *lock-free* via `__atomic_*` entre thread de áudio e TUI CLI (~18 Hz) exibindo afinador (`DspTuner`), medidores dBFS/clip/CPU e cadeia ativa (`live_rig`: `Gate -> Comp -> OC-5 -> Pitch -> Synth -> AmpNAM -> CabIR -> Tuner`) com atalhos ao vivo (`1`..`9` bypass, `t` tuner mute, `p` trocar preset, `n` recarregar, `q` sair).
+- **Comando de verificação:** `./scripts/verify.sh DSP-11`
+- **Resultado:** PASS (`exit 0`; `pi32v2` cross-compile + `nm`: OK 9 objetos, 0 símbolos proibidos/indefinidos; unit tests PASS; `verify_dsp.py live_rig`: `peak=0.985`, `rms_dry=0.19775`, `rms_wet=0.48252`, `latency_ms=5.0`, `f0_ratio=1.0`; `--list-devices` OK; smoke test `--live --dummy --preset live_rig --buffer 64 --duration 1`: `cpu_last=2.32%`, saída limpa; bench 10s: `51 ms` < `200 ms`).
+- **Próximo passo:** Motor DSP Fase 2 (`DSP-01`..`DSP-11`) 100% concluído; pronto para o usuário plugar o contrabaixo ou seguir para `UI-01` / `WEB-01`.
+
 ### [2026-12-08] `DSP-10` — Iteração 1/6
 - **Hipótese / Ação:** Criados `core-dsp/include/dsp_tuner.h` e `core-dsp/src/dsp_tuner.c` (`DspTuner` C99 freestanding `f32` com detector YIN 8x decimado @ 6000 Hz + refinamento full-rate @ 48000 Hz e interpolação parabólica para faixa `28..1000 Hz`, retorno de `freq_hz`, `midi_note`, `note_name`, `cents` `-50..+50`, `confidence` `0..1`, `mute_when_active` e calibração `a4_hz` `432..445 Hz`), integrados em `DspChain` (`DSP_SLOT_TUNER`), `pc-harness` (`--preset tuner`), `scripts/verify.sh` (`DSP-10`) e `test_core_dsp.c` (precisão `< ±1 cent` em B0 `30.87 Hz`, E1 `41.20 Hz`, A1 `55.00 Hz`, A5 `880 Hz`, calibração `A4=432 Hz`, mute e `NaN/Inf`). Corrigida cópia explícita de struct para evitar `memcpy` implícito no `pi32v2`.
 - **Comando de verificação:** `./scripts/verify.sh DSP-10` + `./out/pc-harness bench --preset tuner --seconds 10`
