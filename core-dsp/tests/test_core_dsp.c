@@ -167,11 +167,76 @@ static void test_noise_gate(void) {
     }
 }
 
+static void test_compressor(void) {
+    DspCompressor comp;
+    float dry[4096];
+    float wet[4096];
+    uint32_t i;
+    float sum_sq_dry = 0.0f;
+    float sum_sq_wet = 0.0f;
+    float peak_dry = 0.0f;
+    float peak_wet = 0.0f;
+    float crest_dry;
+    float crest_wet;
+
+    /* Pluck-like 6ms attack burst followed by sustain at 82.4 Hz (E2) */
+    for (i = 0; i < 4096u; ++i) {
+        float atk = (i < 288u) ? ((float)i / 288.0f) : 1.0f;
+        float amp = (i < 800u) ? (0.8f * atk) : 0.2f;
+        dry[i] = amp * dsp_sinf(DSP_TWO_PI * 82.4f * ((float)i / DSP_SAMPLE_RATE));
+        wet[i] = dry[i];
+        if (fabsf(dry[i]) > peak_dry) {
+            peak_dry = fabsf(dry[i]);
+        }
+        sum_sq_dry += dry[i] * dry[i];
+    }
+
+    dsp_comp_init(&comp, -24.0f, 4.0f, 0.5f, 80.0f, 4.0f, 65.0f, 1.0f);
+    for (i = 0; i < 4096u; i += DSP_BLOCK_SIZE) {
+        dsp_comp_process(&comp, wet + i, DSP_BLOCK_SIZE);
+    }
+    for (i = 0; i < 4096u; ++i) {
+        if (fabsf(wet[i]) > peak_wet) {
+            peak_wet = fabsf(wet[i]);
+        }
+        sum_sq_wet += wet[i] * wet[i];
+    }
+
+    crest_dry = peak_dry / dsp_sqrtf(sum_sq_dry / 4096.0f);
+    crest_wet = peak_wet / dsp_sqrtf(sum_sq_wet / 4096.0f);
+    CHECK(crest_wet < crest_dry, "compressor reduces crest factor");
+    CHECK(peak_wet <= 0.99f, "compressor output below clipping");
+
+    /* Check sidechain HPF preserves sub-bass 41.2 Hz better than non-HPF */
+    {
+        DspCompressor comp_no_sc;
+        float b1[1024];
+        float b2[1024];
+        float rms1 = 0.0f;
+        float rms2 = 0.0f;
+        dsp_comp_init(&comp, -20.0f, 6.0f, 2.0f, 50.0f, 0.0f, 100.0f, 1.0f);
+        dsp_comp_init(&comp_no_sc, -20.0f, 6.0f, 2.0f, 50.0f, 0.0f, 0.0f, 1.0f);
+        for (i = 0; i < 1024u; ++i) {
+            float s = 0.5f * dsp_sinf(DSP_TWO_PI * 41.2f * ((float)i / DSP_SAMPLE_RATE));
+            b1[i] = s;
+            b2[i] = s;
+        }
+        dsp_comp_process(&comp, b1, 1024u);
+        dsp_comp_process(&comp_no_sc, b2, 1024u);
+        for (i = 512u; i < 1024u; ++i) {
+            rms1 += b1[i] * b1[i];
+            rms2 += b2[i] * b2[i];
+        }
+        CHECK(rms1 > rms2, "sidechain HPF preserves sub-bass energy");
+    }
+}
+
 int main(void) {
     test_dsp_math();
     test_passthrough();
     test_chain_16_and_split_ab();
     test_noise_gate();
+    test_compressor();
     if (g_failures > 0) {
         fprintf(stderr, "Tests failed: %d\n", g_failures);
         return 1;

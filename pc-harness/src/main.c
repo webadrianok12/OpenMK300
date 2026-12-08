@@ -27,6 +27,11 @@ static int configure_preset(DspChain *chain, const char *preset) {
         dsp_gate_init(&chain->slots[0].params.gate, -32.0f, -40.0f, 2.0f, 60.0f, 80.0f, -60.0f);
         return 0;
     }
+    if (strcmp(preset, "comp") == 0) {
+        chain->slots[0].type = DSP_SLOT_COMPRESSOR;
+        dsp_comp_init(&chain->slots[0].params.comp, -18.0f, 4.5f, 0.5f, 120.0f, 4.0f, 90.0f, 1.0f);
+        return 0;
+    }
     return -1;
 }
 

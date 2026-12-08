@@ -45,6 +45,9 @@ static void process_block_64(DspChain *chain, float *buf, uint32_t n) {
             case DSP_SLOT_NOISE_GATE:
                 dsp_gate_process(&slot->params.gate, buf, n);
                 break;
+            case DSP_SLOT_COMPRESSOR:
+                dsp_comp_process(&slot->params.comp, buf, n);
+                break;
             case DSP_SLOT_SPLIT:
                 for (i = 0; i < n; ++i) {
                     chain->split_in[i] = buf[i];
@@ -95,6 +98,8 @@ void dsp_chain_reset(DspChain *chain) {
             dsp_biquad_reset(&chain->slots[i].params.gain_eq.eq);
         } else if (chain->slots[i].type == DSP_SLOT_NOISE_GATE) {
             dsp_gate_reset(&chain->slots[i].params.gate);
+        } else if (chain->slots[i].type == DSP_SLOT_COMPRESSOR) {
+            dsp_comp_reset(&chain->slots[i].params.comp);
         }
     }
     for (i = 0; i < DSP_BLOCK_SIZE; ++i) {

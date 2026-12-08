@@ -4,10 +4,16 @@
 
 ## Estado Atual
 - **Fase ativa:** Fase 2 — Motor DSP Livre em C99 `pi32v2`-ready
-- **Última demanda concluída:** `DSP-03`
+- **Última demanda concluída:** `DSP-04`
 - **Bloqueios abertos:** Portão `[HITL]` `HW-02` adiado temporariamente; loop DSP em curso até `[HITL]` `DSP-05`
 
 ## Log de Iterações
+### [2026-12-08] `DSP-04` — Iteração 1/6
+- **Hipótese / Ação:** Criados `core-dsp/include/dsp_comp.h` e `core-dsp/src/dsp_comp.c` (`Compressor` óptico/VCA para graves com sidechain HPF 1ª ordem + piso de pico `0.65*|dry|`, soft knee 6 dB, attack/release independentes e makeup), integrados em `DspChain` e `--preset comp` (`-18 dB, 4.5:1, atk 0.5 ms, rel 120 ms, makeup +4 dB, sc_hpf 90 Hz`), com testes unitários de redução de crest factor e preservação de subgrave `41.2 Hz`.
+- **Comando de verificação:** `./scripts/verify.sh DSP-04`
+- **Resultado:** PASS (`exit 0`; `pi32v2` cross-compile + `nm`: OK 3 objetos; unit tests PASS; `verify_dsp.py comp`: `peak=0.4047`, `rms_dry=0.19226`, `rms_wet=0.19007`, `latency_ms=0.0`, crest `3.05 -> 2.13`).
+- **Próximo passo:** Iniciar `DSP-05` (`SubOctaver` OC-2/MXR `[HITL]`).
+
 ### [2026-12-08] `DSP-03` — Iteração 1/6
 - **Hipótese / Ação:** Criados `core-dsp/include/dsp_gate.h` e `core-dsp/src/dsp_gate.c` (`NoiseGate` com histerese `open_db`/`close_db`, `hold_ms` e rampa exponencial suave), integrados em `DspChain` e `--preset gate`. Atualizado `scripts/verify.sh` para linkar `ld -r` dos `.o` `pi32v2` antes da checagem `nm -u`.
 - **Comando de verificação:** `./scripts/verify.sh DSP-03`
