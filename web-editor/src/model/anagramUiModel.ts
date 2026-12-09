@@ -34,6 +34,7 @@ export interface AnagramTunerTelemetry {
 export interface AnagramVisibleBlock {
   slotIndex: number;
   visibleIndex: number;
+  slot: SlotState;
   type: BlockType;
   label: string;
   lane: AnagramLane;
@@ -163,6 +164,7 @@ export function buildAnagramSnapshot(params: {
     const blk: AnagramVisibleBlock = {
       slotIndex: idx,
       visibleIndex: blocks.length,
+      slot,
       type: slot.type,
       label: anagramSlotLabel(slot.type),
       lane,

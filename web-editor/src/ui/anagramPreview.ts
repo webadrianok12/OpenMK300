@@ -6,8 +6,8 @@ import {
   type AnagramViewMode,
   type AnagramVisibleBlock,
 } from '../model/anagramUiModel.ts';
-import type { BlockType } from '../model/dspSchema.ts';
 import type { SlotState } from '../model/chainState.ts';
+import { renderPedalSvg } from './pedalArtwork.ts';
 
 export interface AnagramPreviewCallbacks {
   onToggleBlockBypass: (slotIndex: number) => void;
@@ -18,78 +18,24 @@ export interface AnagramPreviewCallbacks {
   onSelectTunerSample: (sampleKey: string) => void;
 }
 
-function createEffectIconSvg(type: BlockType): SVGSVGElement {
-  const ns = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(ns, 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('width', '20');
-  svg.setAttribute('height', '20');
-  svg.setAttribute('fill', 'none');
-  svg.setAttribute('stroke', 'currentColor');
-  svg.setAttribute('stroke-width', '1.8');
-  svg.setAttribute('stroke-linecap', 'round');
-  svg.setAttribute('stroke-linejoin', 'round');
-  svg.classList.add('anagram-block-icon');
-
-  const addPath = (d: string) => {
-    const p = document.createElementNS(ns, 'path');
-    p.setAttribute('d', d);
-    svg.append(p);
-  };
-
-  switch (type) {
-    case 'gate':
-      // Threshold gate step
-      addPath('M3 17h5l3-10h10');
-      addPath('M3 12h18');
-      break;
-    case 'comp':
-      // Compression knee curve
-      addPath('M4 19L11 10L20 7');
-      addPath('M4 5v14h16');
-      break;
-    case 'oc5':
-      // Sub-octave dual wave
-      addPath('M3 12c2-5 4-5 6 0s4 5 6 0 4-5 6 0');
-      addPath('M3 16h18');
-      break;
-    case 'pitch':
-      // Up/down pitch arrows
-      addPath('M8 18V6m0 0l-3 3m3-3l3 3');
-      addPath('M16 6v12m0 0l-3-3m3 3l3-3');
-      break;
-    case 'synth':
-      // Sawtooth / filter waveform
-      addPath('M3 16l5-9v9l5-9v9l5-9v9');
-      break;
-    case 'amp_nam':
-      // Amplifier head + knobs
-      addPath('M4 6h16v12H4z');
-      addPath('M7 10h10M7 14h2m4 0h4');
-      break;
-    case 'cab_ir':
-      // Speaker cabinet circle
-      addPath('M5 4h14v16H5z');
-      addPath('M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8');
-      break;
-    case 'gain_eq':
-    default:
-      // 3-band EQ faders
-      addPath('M6 5v14M12 5v14M18 5v14');
-      addPath('M4 9h4M10 15h4M16 11h4');
-      break;
-  }
-  return svg;
-}
-
 function createBlockCard(
   blk: AnagramVisibleBlock,
   callbacks: AnagramPreviewCallbacks,
 ): HTMLButtonElement {
+  const sizeClass =
+    blk.type === 'amp_nam'
+      ? 'size-amp'
+      : blk.type === 'cab_ir'
+        ? 'size-cab'
+        : blk.type === 'synth'
+          ? 'size-synth'
+          : 'size-pedal';
+
   const card = document.createElement('button');
   card.type = 'button';
   card.className = [
-    'anagram-block',
+    'anagram-pedal-btn',
+    sizeClass,
     blk.bypassed ? 'bypassed' : 'active',
     blk.selected ? 'selected' : '',
     blk.lane === 'A' ? 'lane-a' : blk.lane === 'B' ? 'lane-b' : '',
@@ -98,21 +44,12 @@ function createBlockCard(
     .join(' ');
   card.title = `${blk.label} (${blk.bypassed ? 'Bypassed' : 'Active'}) · Click to toggle`;
   card.setAttribute('aria-pressed', String(!blk.bypassed));
+  card.innerHTML = renderPedalSvg(blk.slot, blk.slotIndex, blk.lane !== 'MAIN');
   card.addEventListener('click', () => {
     callbacks.onChangeSelectedVisible(blk.visibleIndex);
     callbacks.onToggleBlockBypass(blk.slotIndex);
   });
 
-  const led = document.createElement('span');
-  led.className = 'anagram-block-led';
-
-  const icon = createEffectIconSvg(blk.type);
-
-  const nameEl = document.createElement('span');
-  nameEl.className = 'anagram-block-name';
-  nameEl.textContent = blk.label;
-
-  card.append(led, icon, nameEl);
   return card;
 }
 

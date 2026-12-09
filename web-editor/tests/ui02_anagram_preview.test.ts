@@ -8,6 +8,7 @@ import {
   formatSignedCents,
 } from '../src/model/anagramUiModel.ts';
 import { applySceneToSlots } from '../src/model/chainState.ts';
+import { renderPedalSvg } from '../src/ui/pedalArtwork.ts';
 
 describe('UI-02b: Anagram Minimalist Signal-Flow UI Model', () => {
   it('omits empty/split/merge/tuner blocks and builds real A/B flow bifurcation', () => {
@@ -36,6 +37,9 @@ describe('UI-02b: Anagram Minimalist Signal-Flow UI Model', () => {
     expect(snap.flow.laneBBlocks.map((b) => b.label)).toEqual(['OCT', 'EQ']);
     expect(snap.flow.postBlocks.map((b) => b.label)).toEqual(['CAB']);
     expect(snap.blocks[0].selected).toBe(true);
+    const svg = renderPedalSvg(snap.blocks[0].slot, snap.blocks[0].slotIndex, false);
+    expect(svg).toContain('<svg');
+    expect(svg).toContain('GATE');
   });
 
   it('supports linear chain without A/B split and omits tuner from main chain', () => {

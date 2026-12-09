@@ -963,16 +963,18 @@ input {
   display: flex;
   align-items: center;
   justify-content: center;
-  overflow-x: auto;
-  padding: 6px 2px;
+  overflow: hidden;
+  padding: 4px 2px;
 }
 
 .anagram-signal-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: center;
+  gap: 6px;
   position: relative;
-  padding: 4px 8px;
+  padding: 2px 4px;
+  max-width: 100%;
 }
 
 .anagram-signal-row::before {
@@ -1068,82 +1070,70 @@ input {
   padding: 2px 6px;
 }
 
-.anagram-block {
+.anagram-pedal-btn {
   position: relative;
   z-index: 1;
-  width: 58px;
-  height: 54px;
-  background: #161A22;
-  border: 1.5px solid #00E5A8;
+  background: transparent;
+  border: 1.5px solid transparent;
   border-radius: 8px;
-  padding: 6px 4px;
+  padding: 2px;
   cursor: pointer;
-  display: flex;
-  flex-direction: column;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  color: #F4F6FA;
-  box-shadow: 0 0 12px rgba(0, 229, 168, 0.14);
-  transition: opacity 0.12s ease, border-color 0.12s ease, transform 0.1s ease;
+  transition: opacity 0.12s ease, filter 0.12s ease, transform 0.1s ease, box-shadow 0.12s ease;
 }
 
-.anagram-block:hover {
+.anagram-pedal-btn.size-pedal {
+  width: 48px;
+  height: 78px;
+}
+
+.anagram-pedal-btn.size-synth {
+  width: 60px;
+  height: 78px;
+}
+
+.anagram-pedal-btn.size-amp {
+  width: 74px;
+  height: 54px;
+}
+
+.anagram-pedal-btn.size-cab {
+  width: 58px;
+  height: 68px;
+}
+
+.anagram-pedal-btn svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.anagram-pedal-btn:hover {
   transform: translateY(-1px);
 }
 
-.anagram-block.bypassed {
-  border-color: #2A313D;
-  color: #6E7787;
-  opacity: 0.45;
-  box-shadow: none;
+.anagram-pedal-btn.active {
+  filter: drop-shadow(0 0 6px rgba(0, 229, 168, 0.25));
 }
 
-.anagram-block.selected {
-  box-shadow: 0 0 0 2px #F4F6FA;
+.anagram-pedal-btn.bypassed {
+  opacity: 0.42;
+  filter: saturate(0.4);
 }
 
-.anagram-block.lane-a.active {
-  border-color: #38BDF8;
-  box-shadow: 0 0 10px rgba(56, 189, 248, 0.18);
+.anagram-pedal-btn.selected {
+  border-color: #F4F6FA;
+  box-shadow: 0 0 0 1px rgba(244, 246, 250, 0.55);
 }
 
-.anagram-block.lane-b.active {
-  border-color: #F59E0B;
-  box-shadow: 0 0 10px rgba(245, 158, 11, 0.18);
+.anagram-pedal-btn.lane-a.active {
+  filter: drop-shadow(0 0 6px rgba(56, 189, 248, 0.3));
 }
 
-.anagram-block-led {
-  position: absolute;
-  top: 5px;
-  right: 5px;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: #00E5A8;
-}
-
-.anagram-block.lane-a.active .anagram-block-led {
-  background: #38BDF8;
-}
-
-.anagram-block.lane-b.active .anagram-block-led {
-  background: #F59E0B;
-}
-
-.anagram-block.bypassed .anagram-block-led {
-  background: #2A313D;
-}
-
-.anagram-block-icon {
-  flex-shrink: 0;
-}
-
-.anagram-block-name {
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  line-height: 1;
+.anagram-pedal-btn.lane-b.active {
+  filter: drop-shadow(0 0 6px rgba(245, 158, 11, 0.3));
 }
 
 .anagram-stage-controls {
