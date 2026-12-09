@@ -8,6 +8,12 @@
 - **Bloqueios abertos:** Portão `[HITL]` `HW-02` adiado aguardando fotos da PCB; aguardando comando para `WEB-03`
 
 ## Log de Iterações
+### [2026-12-08] `WEB-02` — Iteração 2/6
+- **Hipótese / Ação:** Reforçado `WebMidiTransport` (`src/transport/WebMidiTransport.ts`) com `listPorts()`, `selectPorts()` e remontagem de SysEx fragmentado (`0xF0..0xF7`), e ampliados os testes unitários em `tests/web02_sync_and_transport.test.ts` cobrindo envio/recepção SysEx 7-bit + CRC-16/CCITT-FALSE em `WebMidiTransport` e `WebSerialTransport` (incluindo frames fragmentados), fallback para `MockTransport` quando sem dispositivo, rejeição de `.nam` > 16.384 pesos, resample IR `44.1 kHz -> 48 kHz` e debounce `LiveParamScheduler`. `core-dsp/` e `fw-mk300/` intactos.
+- **Comando de verificação:** `cd web-editor && npm run test && npm run build`
+- **Resultado:** PASS (`exit 0`; `vitest run`: 3 arquivos, 21/21 testes PASS em 417 ms; `tsc --noEmit && vite build`: `dist/index.html` 0.41 kB, CSS 10.29 kB, JS 71.10 kB em 233 ms).
+- **Próximo passo:** **PARAR** antes de `WEB-03` conforme escopo travado de `WEB-02`.
+
 ### [2026-12-08] `WEB-02` — Iteração 1/6
 - **Hipótese / Ação:** Evoluído `web-editor/` mantendo `core-dsp/` e `fw-mk300/` intactos: adicionado `TransportManager` (`src/transport/TransportManager.ts`) com reconexão, hot-plug `onstatechange` no `WebMidiTransport` e fallback automático/explícito para `MockTransport`; `LiveParamScheduler` (`src/protocol/liveParamScheduler.ts`) com *debounce/rate-limit* de 25 ms para `PARAM_SET_LIVE`; `CHAIN_SYNC`, `NAM_UPLOAD_META/CHUNK` e `IR_UPLOAD_META/CHUNK` em `src/protocol/messages.ts`; overrides por cena preservando topologia em `src/model/chainState.ts`; conversor/resampler `.wav` IR `44.1 kHz -> 48 kHz` (`src/model/irResampler.ts`) e barra de orçamento `.nam` (`<= 16.384` pesos) + envio em blocos na UI (`src/main.ts`, `src/styles.css`).
 - **Comando de verificação:** `cd web-editor && npm run test && npm run build`

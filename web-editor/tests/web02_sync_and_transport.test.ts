@@ -16,7 +16,10 @@ import {
   MsgType,
   parseChainSyncPayload,
 } from '../src/protocol/messages.ts';
-import { decodeSysExFrame } from '../src/protocol/sysex7bit.ts';
+import {
+  decodeSysExFrame,
+  encodeSysExFrame,
+} from '../src/protocol/sysex7bit.ts';
 import { MockTransport } from '../src/transport/MockTransport.ts';
 import { TransportManager } from '../src/transport/TransportManager.ts';
 import { WebMidiTransport } from '../src/transport/WebMidiTransport.ts';
@@ -163,5 +166,166 @@ describe('Tone3000 IR resample & NAM chunked upload', () => {
     const chunks = buildUploadChunkFrames(MsgType.NAM_UPLOAD_CHUNK, 2, prepared.bytes, 128);
     for (const c of chunks) await mock.send(c);
     expect(mock.deviceState.namChunksReceived).toBe(chunks.length);
+  });
+
+  it('rejects .nam exceeding 16384 weights', () => {
+    const oversized = JSON.stringify({
+      architecture: 'WaveNet',
+      config: { layers: [{ channels: 4, dilations: [1] }] },
+      weights: new Array(16385).fill(0.1),
+    });
+    expect(() => prepareNamForUpload(oversized, 'too_big.nam')).toThrow(/16384/);
+  });
+});
+
+describe('WebMidiTransport & WebSerialTransport real framing', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('connects WebMidiTransport, selects Sinco-Midi port, sends & receives SysEx 7-bit + CRC-16', async () => {
+    const sentFrames: Uint8Array[] = [];
+    const inputPort = {
+      id: 'in-sinco',
+      name: 'Sinco-Midi MK-300',
+      state: 'connected',
+      onmidimessage: null as ((ev: { data: Uint8Array }) => void) | null,
+    };
+    const otherOut = {
+      id: 'out-generic',
+      name: 'Generic MIDI Out',
+      state: 'connected',
+      send: vi.fn(),
+    };
+    const sincoOut = {
+      id: 'out-sinco',
+      name: 'Sinco-Midi MK-300',
+      state: 'connected',
+      send: (data: Uint8Array) => sentFrames.push(new Uint8Array(data)),
+    };
+    const mockAccess = {
+      inputs: new Map([[inputPort.id, inputPort]]),
+      outputs: new Map([
+        [otherOut.id, otherOut],
+        [sincoOut.id, sincoOut],
+      ]),
+      onstatechange: null as (() => void) | null,
+    };
+
+    vi.stubGlobal('navigator', {
+      requestMIDIAccess: vi.fn().mockResolvedValue(mockAccess),
+    });
+
+    const midi = new WebMidiTransport();
+    expect(midi.isSupported()).toBe(true);
+    await midi.connect();
+    expect(midi.getStatus()).toBe('connected');
+    expect(midi.listPorts().outputs).toHaveLength(2);
+
+    const txFrame = encodeSysExFrame(MsgType.PING, 42, new Uint8Array([0x01, 0x02]));
+    await midi.send(txFrame);
+    expect(sentFrames).toHaveLength(1);
+    expect(decodeSysExFrame(sentFrames[0]).seq).toBe(42);
+
+    const received: Uint8Array[] = [];
+    midi.onMessage((frame) => received.push(frame));
+
+    const rxFrame = encodeSysExFrame(MsgType.PONG, 42, new Uint8Array([0x01, 0x00]));
+    // Simulate fragmented SysEx delivery across two MIDI packets
+    const splitAt = Math.floor(rxFrame.length / 2);
+    inputPort.onmidimessage?.({ data: rxFrame.slice(0, splitAt) });
+    inputPort.onmidimessage?.({ data: rxFrame.slice(splitAt) });
+
+    expect(received).toHaveLength(1);
+    const decodedRx = decodeSysExFrame(received[0]);
+    expect(decodedRx.msgType).toBe(MsgType.PONG);
+    expect(decodedRx.seq).toBe(42);
+
+    // Manual port switch
+    midi.selectPorts(otherOut.id, inputPort.id);
+    await midi.send(txFrame);
+    expect(otherOut.send).toHaveBeenCalledTimes(1);
+
+    await midi.disconnect();
+    expect(midi.getStatus()).toBe('disconnected');
+  });
+
+  it('connects WebSerialTransport, sends & reassembles fragmented SysEx frames', async () => {
+    const writtenChunks: Uint8Array[] = [];
+    const rxFrame = encodeSysExFrame(MsgType.ACK, 9, new Uint8Array([MsgType.CHAIN_SYNC]));
+    const half = Math.floor(rxFrame.length / 2);
+    const readQueue: Array<{ value?: Uint8Array; done: boolean }> = [
+      { value: rxFrame.slice(0, half), done: false },
+      { value: rxFrame.slice(half), done: false },
+      { done: true },
+    ];
+
+    const mockPort = {
+      open: vi.fn().mockResolvedValue(undefined),
+      close: vi.fn().mockResolvedValue(undefined),
+      writable: {
+        getWriter: () => ({
+          write: vi.fn(async (chunk: Uint8Array) => {
+            writtenChunks.push(new Uint8Array(chunk));
+          }),
+          releaseLock: vi.fn(),
+        }),
+      },
+      readable: {
+        getReader: () => ({
+          read: vi.fn(async () => readQueue.shift() ?? { done: true }),
+          cancel: vi.fn().mockResolvedValue(undefined),
+          releaseLock: vi.fn(),
+        }),
+      },
+    };
+
+    vi.stubGlobal('navigator', {
+      serial: {
+        requestPort: vi.fn().mockResolvedValue(mockPort),
+      },
+    });
+
+    const serial = new WebSerialTransport();
+    const received: Uint8Array[] = [];
+    serial.onMessage((frame) => received.push(frame));
+
+    await serial.connect();
+    expect(serial.getStatus()).toBe('connected');
+    expect(mockPort.open).toHaveBeenCalledWith({ baudRate: 115200 });
+
+    const txFrame = encodeSysExFrame(MsgType.PING, 9);
+    await serial.send(txFrame);
+    expect(writtenChunks).toHaveLength(1);
+    expect(decodeSysExFrame(writtenChunks[0]).msgType).toBe(MsgType.PING);
+
+    // Wait a tick for readLoop to drain the two chunks
+    await new Promise((r) => setTimeout(r, 10));
+    expect(received).toHaveLength(1);
+    expect(decodeSysExFrame(received[0]).msgType).toBe(MsgType.ACK);
+
+    await serial.disconnect();
+    expect(serial.getStatus()).toBe('disconnected');
+  });
+
+  it('falls back to MockTransport when WebMIDI is supported but no device is connected', async () => {
+    vi.stubGlobal('navigator', {
+      requestMIDIAccess: vi.fn().mockResolvedValue({
+        inputs: new Map(),
+        outputs: new Map(),
+        onstatechange: null,
+      }),
+    });
+
+    const manager = new TransportManager({
+      mock: new MockTransport(),
+      webmidi: new WebMidiTransport(),
+      webserial: new WebSerialTransport(),
+    });
+
+    const res = await manager.connect('webmidi', { fallbackToMock: true });
+    expect(res.fellBackToMock).toBe(true);
+    expect(res.activeKind).toBe('mock');
+    expect(res.reason).toContain('No MIDI output device');
   });
 });
