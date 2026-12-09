@@ -839,3 +839,240 @@ input {
     padding: 12px;
   }
 }
+
+/* MK-300 Anagram Stage UI Simulator (UI-02) */
+.anagram-preview-panel {
+  background: #0d1016;
+  border: 1px solid #222936;
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.anagram-toolbar,
+.anagram-stage-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.anagram-toolbar-title {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: #cbd5e1;
+}
+
+.anagram-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.anagram-lcd {
+  background: #0B0D10;
+  border: 2px solid #242b38;
+  border-radius: 10px;
+  padding: 12px;
+  min-height: 220px;
+  max-width: 560px;
+  width: 100%;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.03);
+}
+
+.anagram-lcd-header {
+  background: #161A22;
+  border-radius: 6px;
+  padding: 6px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.anagram-preset-label {
+  color: #F4F6FA;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.anagram-scene-pills {
+  display: flex;
+  gap: 4px;
+}
+
+.anagram-scene-pill {
+  background: #2A313D;
+  color: #F4F6FA;
+  border: none;
+  border-radius: 4px;
+  padding: 3px 7px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.anagram-scene-pill.active {
+  background: #00E5A8;
+  color: #0B0D10;
+}
+
+.anagram-chain-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.anagram-block {
+  background: #161A22;
+  border: 1.5px solid #00E5A8;
+  border-radius: 6px;
+  padding: 8px 10px;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  position: relative;
+}
+
+.anagram-block.bypassed {
+  border-color: #2A313D;
+}
+
+.anagram-block.selected {
+  box-shadow: 0 0 0 1.5px #F4F6FA;
+}
+
+.anagram-block.lane-a {
+  border-left: 4px solid #38BDF8;
+}
+
+.anagram-block.lane-b {
+  border-left: 4px solid #F59E0B;
+}
+
+.anagram-block-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.anagram-block-name {
+  color: #F4F6FA;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.anagram-block.bypassed .anagram-block-name {
+  color: #6E7787;
+}
+
+.anagram-lane-badge {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+
+.anagram-lane-badge.lane-a {
+  background: rgba(56, 189, 248, 0.18);
+  color: #38BDF8;
+}
+
+.anagram-lane-badge.lane-b {
+  background: rgba(245, 158, 11, 0.18);
+  color: #F59E0B;
+}
+
+.anagram-block-state {
+  font-size: 11px;
+  font-weight: 700;
+  color: #00E5A8;
+}
+
+.anagram-block.bypassed .anagram-block-state {
+  color: #6E7787;
+}
+
+.anagram-tuner-view {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 0;
+}
+
+.anagram-tuner-tag {
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: #6E7787;
+  font-weight: 700;
+}
+
+.anagram-tuner-note {
+  font-size: 42px;
+  font-weight: 800;
+  line-height: 1;
+  color: #6E7787;
+}
+
+.anagram-tuner-note.in-tune {
+  color: #22C55E;
+}
+
+.anagram-tuner-note.off-tune {
+  color: #EF4444;
+}
+
+.anagram-tuner-meter {
+  width: 75%;
+  height: 6px;
+  background: #161A22;
+  border-radius: 999px;
+  position: relative;
+}
+
+.anagram-tuner-needle {
+  position: absolute;
+  top: -3px;
+  width: 6px;
+  height: 12px;
+  border-radius: 3px;
+  background: #EF4444;
+  transform: translateX(-50%);
+}
+
+.anagram-tuner-needle.in-tune {
+  background: #22C55E;
+}
+
+.anagram-tuner-cents {
+  color: #F4F6FA;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.anagram-empty-msg {
+  grid-column: 1 / -1;
+  text-align: center;
+  padding: 36px 0;
+  color: #6E7787;
+  font-weight: 700;
+}

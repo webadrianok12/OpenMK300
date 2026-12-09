@@ -60,6 +60,13 @@ import { WebMidiTransport } from './transport/WebMidiTransport.ts';
 import { WebSerialTransport } from './transport/WebSerialTransport.ts';
 import { renderPedalSvg } from './ui/pedalArtwork.ts';
 import { createPolyTuneDisplay, createRotaryKnob } from './ui/rotaryKnob.ts';
+import {
+  ANAGRAM_TUNER_SAMPLES,
+  createAnagramExamplePreset,
+  type AnagramExampleId,
+  type AnagramViewMode,
+} from './model/anagramUiModel.ts';
+import { renderAnagramPreviewPanel } from './ui/anagramPreview.ts';
 
 interface LogEntry {
   dir: 'TX' | 'RX' | 'SYS' | 'ERR';
@@ -89,6 +96,10 @@ interface AppState {
   irUploadPct: number | null;
   irTransferConfirmed: boolean;
   dragFromIndex: number | null;
+  showAnagramPreview: boolean;
+  anagramView: AnagramViewMode;
+  anagramSelectedVisible: number;
+  anagramTunerSampleKey: string;
 }
 
 const adapters: Record<TransportKind, TransportAdapter> = {
@@ -123,6 +134,10 @@ const state: AppState = {
   irUploadPct: null,
   irTransferConfirmed: false,
   dragFromIndex: null,
+  showAnagramPreview: true,
+  anagramView: 'chain',
+  anagramSelectedVisible: 0,
+  anagramTunerSampleKey: 'a1_in_tune',
 };
 
 const ackWaiters = new Map<number, { resolve: () => void; reject: (err: Error) => void }>();
@@ -1187,6 +1202,16 @@ function render(): void {
     }
   }
 
+  const stageBtn = document.createElement('button');
+  stageBtn.type = 'button';
+  stageBtn.className = `ghost-btn ${state.showAnagramPreview ? 'active' : ''}`;
+  stageBtn.textContent = 'Stage UI';
+  stageBtn.title = 'Toggle MK-300 Anagram Minimalist Display Preview';
+  stageBtn.addEventListener('click', () => {
+    state.showAnagramPreview = !state.showAnagramPreview;
+    render();
+  });
+
   const logBtn = document.createElement('button');
   logBtn.type = 'button';
   logBtn.className = `ghost-btn ${state.showLog ? 'active' : ''}`;
@@ -1197,10 +1222,58 @@ function render(): void {
     render();
   });
 
-  actions.append(pill, logBtn);
+  actions.append(pill, stageBtn, logBtn);
   topbar.append(brand, sceneBar, actions);
 
-  shell.append(topbar, renderChainSection(), renderInspector());
+  shell.append(topbar);
+
+  if (state.showAnagramPreview) {
+    const sampleEntry =
+      ANAGRAM_TUNER_SAMPLES[state.anagramTunerSampleKey] ?? ANAGRAM_TUNER_SAMPLES.a1_in_tune;
+    shell.append(
+      renderAnagramPreviewPanel({
+        presetIndex: 0,
+        presetName: state.presetName,
+        activeScene: state.activeScene,
+        slots: state.slots,
+        view: state.anagramView,
+        selectedVisibleIndex: state.anagramSelectedVisible,
+        tunerSampleKey: state.anagramTunerSampleKey,
+        tunerTelemetry: sampleEntry.telemetry,
+        callbacks: {
+          onToggleBlockBypass: (slotIndex) => toggleBypass(slotIndex),
+          onSelectScene: (sceneIndex) => selectScene(sceneIndex),
+          onLoadExample: (example: AnagramExampleId) => {
+            const next = createAnagramExamplePreset(example);
+            state.presetName = next.presetName;
+            state.slots = next.slots;
+            state.baseParamsBySlotId = next.baseParamsBySlotId;
+            state.scenes = next.scenes;
+            state.activeScene = 0;
+            state.selectedSlotIndex = 0;
+            state.anagramSelectedVisible = 0;
+            state.anagramView = 'chain';
+            void syncFullChain();
+            render();
+          },
+          onChangeView: (view) => {
+            state.anagramView = view;
+            render();
+          },
+          onChangeSelectedVisible: (nextIdx) => {
+            state.anagramSelectedVisible = nextIdx;
+            render();
+          },
+          onSelectTunerSample: (sampleKey) => {
+            state.anagramTunerSampleKey = sampleKey;
+            render();
+          },
+        },
+      }),
+    );
+  }
+
+  shell.append(renderChainSection(), renderInspector());
 
   if (state.showLog) {
     const logBox = document.createElement('aside');
