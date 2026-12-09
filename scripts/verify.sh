@@ -30,6 +30,14 @@ if [[ "$DEMAND" == "HW-01" ]]; then
   exit 0
 fi
 
+# Para FW-01, valida build cruzado pi32v2, auditoria nm/FPU e empacotamento offline JLUFW/.fwsc
+if [[ "$DEMAND" == "FW-01" ]]; then
+  echo "[FW-01] Compilando fw-mk300 (pi32v2 -mcpu=r3), auditando nm/FPU e validando empacotamento offline..."
+  make -C fw-mk300 clean verify
+  echo "=== PASS: FW-01 ==="
+  exit 0
+fi
+
 # 2. Auditoria estatica e cross-compile pi32v2 (C99 freestanding, zero double/alloc/soft-float)
 echo "[2/5] Auditando invariantes C99 freestanding / pi32v2 em core-dsp/..."
 if [[ ! -d "core-dsp/src" || ! -d "core-dsp/include" ]]; then

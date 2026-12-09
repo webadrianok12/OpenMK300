@@ -3,11 +3,16 @@
 > Mantenha este arquivo enxuto e factual. Registre apenas decisões, métricas reais e bloqueios para evitar context-rot entre sessões.
 
 ## Estado Atual
-- **Fase ativa:** Fase 3 — Firmware Customizado MK-300 (`fw-mk300/`) planejada (`HW-02` concluída sem abrir o hardware)
-- **Última demanda concluída:** `HW-02` (`docs/HARDWARE.md` consolidado + demandas `FW-01`..`FW-05` cadastradas)
-- **Bloqueios abertos:** Aguardando autorização explícita para iniciar `FW-01`; portão `[HITL]` `UI-01` e conferência humana de `WEB-01..WEB-03` pendentes
+- **Fase ativa:** Fase 3 — Firmware Customizado MK-300 (`fw-mk300/`)
+- **Última demanda concluída:** `FW-01` (base de build `pi32v2 -mcpu=r3`, linker script SDRAM `0x18000120`, startup C99 freestanding e empacotamento offline `JLUFW`/`.fwsc`)
+- **Bloqueios abertos:** Aguardando autorização explícita para iniciar `FW-02`; portão `[HITL]` `UI-01` e conferência humana de `WEB-01..WEB-03` pendentes
 
 ## Log de Iterações
+### [2026-12-08] `FW-01` — Iteração 1/6
+- **Hipótese / Ação:** Criada a base freestanding em `fw-mk300/`: `include/fw_config.h` (constantes factuais `AC792N` `360 MHz`, SDRAM `0x18000000`/`8 MiB`, `48000 Hz`/64 amostras), `linker/ac792n_sdram.ld` (`ENTRY(_start)` em `0x18000120`), `src/startup.c` (zera `.bss` e chama `fw_main`), `src/main.c` (estado inicial e sanity check `f32` em FPU hardware), `tools/pack_fwsc.py` (empacotamento offline `JLUFW`/`.fwsc` com LFSR `0x1021` + `CRC-16/XMODEM` e verificação round-trip), `Makefile` (`clang -target pi32v2 -mcpu=r3`, auditoria `nm` e `objdump`), `README.md` e alvo `FW-01` em `scripts/verify.sh`. `core-dsp/` intacto; nenhuma gravação em hardware executada.
+- **Comando de verificação:** `./scripts/verify.sh FW-01`
+- **Resultado:** PASS (`exit 0`; `app.bin` `132` B `CRC=0xefe4`; `mk300_custom.ufw` `26,624` B; `mk300_custom.fwsc` `26,644` B `sha256=2f03f59cb8d6b6cc...`; `nm` 0 símbolos proibidos/indefinidos; `objdump -mcpu=r3` com FPU hardware `(f)` ativa).
+- **Próximo passo:** **PARAR** antes de `FW-02` conforme escopo travado de `FW-01`.
 ### [2026-12-08] `HW-02` — Iteração 1/6
 - **Hipótese / Ação:** Consolidado `docs/HARDWARE.md` sem abertura física da MK-300 a partir das evidências literais de `MK300.fwsc`, `isd_config.ini`, `isd_config_offline`, `app.bin`, `usb_hid_ota.bin` e validação `pi32v2` (`HW-01`..`HW-01d`), separando explicitamente fatos comprovados (SoC `AC792N`/`WL83`, `pi32v2` `-mcpu=r3` FPU `f32`, `360 MHz`, DDR1 `8 MiB @ 250 MHz` em `0x18000000`, Flash `8 MiB`, `uC/OS`, subsistemas `ALNK`/`AUDIO_DAC`/`AUDIO_ADC`/`LVGL`/`JLVG`/`wl83_usb_midi.c`/`wl83_usb_audio.c`) de lacunas sem evidência literal (codec externo vs. interno, controlador LCD, pinout `IO_PORT*`, part numbers físicos, Mask-ROM/`uboot.boot`). Cadastradas demandas `FW-01`..`FW-05` em `DEMANDS.md` mantendo o bloqueio de flash/gravação sem confirmação humana. `fw-mk300/` e `core-dsp/` intactos.
 - **Comando de verificação:** Revisão documental (`docs/HARDWARE.md`, `DEMANDS.md`, `PROGRESS.md`) e checagem `git status` (sem alteração em código ou hardware).
