@@ -29,6 +29,7 @@
    - O volume pós-cadeia é controlado exclusivamente pelo **pedal físico de expressão** (`fw_control_set_expr_pedal()`), mantendo a interface limpa.
 5. **Afinador Sob Demanda (`TUNER_TELEMETRY`):**
    - A leitura do afinador (`tuner_freq_hz`, `tuner_cents`, `tuner_confidence`, `tuner_midi_note`, `tuner_active`) fica isolada na visualização dedicada **`FW_UI_VIEW_TUNER`**.
+   - Acesso direto pelo **atalho `TUNER` no cabeçalho** da tela (ao lado de `S1..S4`) ou por **hold / long-press no footswitch** (`FS4` hold), com botão claro para retornar à cadeia.
    - Na tela principal da cadeia (`FW_UI_VIEW_CHAIN`), nenhum dado do afinador é desenhado, evitando poluição visual.
 
 ---

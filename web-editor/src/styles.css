@@ -935,10 +935,35 @@ input {
   text-overflow: ellipsis;
 }
 
+.anagram-header-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
 .anagram-scene-pills {
   display: flex;
   gap: 4px;
   flex-shrink: 0;
+}
+
+.anagram-header-tuner-btn {
+  background: #1a202c;
+  color: #94a3b8;
+  border: 1px solid #2c3444;
+  border-radius: 4px;
+  padding: 3px 7px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+}
+
+.anagram-header-tuner-btn.active {
+  background: rgba(0, 229, 168, 0.16);
+  border-color: #00E5A8;
+  color: #00E5A8;
 }
 
 .anagram-scene-pill {
@@ -1433,6 +1458,67 @@ input {
   color: #F4F6FA;
   font-size: 13px;
   font-weight: 600;
+}
+
+.anagram-tuner-tag-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.anagram-tuner-status {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid #2A313D;
+  color: #6E7787;
+}
+
+.anagram-tuner-status.in-tune {
+  border-color: #22C55E;
+  color: #22C55E;
+  background: rgba(34, 197, 94, 0.12);
+}
+
+.anagram-tuner-status.off-tune {
+  border-color: #EF4444;
+  color: #EF4444;
+  background: rgba(239, 68, 68, 0.12);
+}
+
+.anagram-tuner-center-tick {
+  position: absolute;
+  left: 50%;
+  top: -4px;
+  width: 2px;
+  height: 14px;
+  background: #475569;
+  transform: translateX(-50%);
+}
+
+.anagram-tuner-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.anagram-tuner-back-btn {
+  background: #161A22;
+  color: #F4F6FA;
+  border: 1px solid #00E5A8;
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.anagram-fs-btn.tuner-hold-active {
+  border-color: #00E5A8;
+  color: #00E5A8;
 }
 
 .anagram-empty-msg {

@@ -3,11 +3,16 @@
 > Mantenha este arquivo enxuto e factual. Registre apenas decisões, métricas reais e bloqueios para evitar context-rot entre sessões.
 
 ## Estado Atual
-- **Fase ativa:** Fase 3 — Firmware Customizado MK-300 (`fw-mk300/`) + Prévia Visual Anagram (`UI-02f`)
-- **Última demanda concluída:** `UI-02f` (exibição pareada do `Split A/B` — trilha A em cima, trilha B embaixo — com capacidade adaptativa de `1+1` até o máximo de `4+4` blocos por janela na prévia Anagram, validado em `./scripts/verify.sh FW-10`, mantendo `core-dsp/` intacto e gravação física em `NO-GO`)
+- **Fase ativa:** Fase 3 — Firmware Customizado MK-300 (`fw-mk300/`) + Prévia Visual Anagram (`UI-02g`)
+- **Última demanda concluída:** `UI-02g` (acesso direto ao Tuner pelo atalho `TUNER` no cabeçalho e por hold no footswitch `FS4`, com tela dedicada `480×320` exibindo nota, desvio em cents e botão `Back to Chain`, validado em `./scripts/verify.sh FW-10`, mantendo `core-dsp/` intacto e gravação física em `NO-GO`)
 - **Bloqueios abertos:** **Gravação física `NO-GO`** (sem confirmação humana explícita e sem abrir a carcaça): drivers físicos de hardware real pendentes (registradores/bitfields de `ALNK`/`AUDIO_ADC`/`AUDIO_DAC`/DMA, `SFC`, `USB-MIDI`, controlador/resolução LCD e pinout `IO_PORT*` para display/botões/dials); portão `[HITL]` `UI-01` e conferência humana de `WEB-01..WEB-03` pendentes
 
 ## Log de Iterações
+### [2026-12-08] `UI-02g` — Iteração 1/6
+- **Hipótese / Ação:** Adicionado acesso direto ao Tuner (`web-editor/src/model/anagramUiModel.ts`, `web-editor/src/ui/anagramPreview.ts`, `web-editor/src/styles.css`, `web-editor/tests/ui02_anagram_preview.test.ts` e `docs/UI_ANAGRAM.md`): (1) botão `TUNER` no cabeçalho da tela simulada ao lado de `S1..S4`; (2) suporte a long-press / hold (450 ms) no footswitch `FS4` (`resolveFootswitchAction` + `toggleTunerView`) para abrir/fechar o afinador sem interferir na navegação curta; (3) visualização dedicada do Tuner dentro da moldura `480×320` exibindo nota (`A1`, `E1`, `B0`), desvio em cents (`-50c..+50c`), status `IN TUNE`/`FLAT`/`SHARP`, seletor de telemetria e botão `Back to Chain`, mantendo zero indicador de volume. `core-dsp/` intacto; nenhuma gravação em hardware.
+- **Comando de verificação:** `./scripts/verify.sh FW-10` (`fw-mk300`, `core-dsp`, `pc-harness` e `web-editor` `vitest` + `tsc/vite`)
+- **Resultado:** PASS (`vitest` `6/6` arquivos / `38/38` testes PASS; `tsc --noEmit && vite build` OK; `fw-mk300` + `core-dsp` + `pc-harness` PASS; readiness física = `NO-GO`).
+- **Próximo passo:** **PARAR** sem gravar/flashar na MK-300; aguardar validação visual humana no navegador.
 ### [2026-12-08] `UI-02f` — Iteração 1/6
 - **Hipótese / Ação:** Implementado enquadramento pareado para o trecho `Split A/B` (`computeSplitWindows` e `computeAdaptiveWindowsForFlow` em `web-editor/src/model/anagramUiModel.ts`, `web-editor/src/ui/anagramPreview.ts`, `web-editor/src/styles.css`, `web-editor/tests/ui02_anagram_preview.test.ts` e `docs/UI_ANAGRAM.md`): trilha A sempre na linha superior e trilha B sempre na linha inferior (incluindo linha limpa `Direct A`/`Direct B` quando vazia), escalando de `1+1` (blocos largos como `Bass Synth`), `2+2` (padrão pareado) até o máximo de `4+4` blocos por janela sem barra de rolagem, preservando fora do split os 4 foots (`FS1`/`FS4` navegação, `FS2`/`FS3` Active/Bypass, `pair`, `single-wide` e `amp-cab-stack`). `core-dsp/` intacto; nenhuma gravação em hardware.
 - **Comando de verificação:** `./scripts/verify.sh FW-10` (`fw-mk300`, `core-dsp`, `pc-harness` e `web-editor` `vitest` + `tsc/vite`)

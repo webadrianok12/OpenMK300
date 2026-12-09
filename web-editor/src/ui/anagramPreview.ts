@@ -1,6 +1,8 @@
 import {
   ANAGRAM_TUNER_SAMPLES,
   buildAnagramSnapshot,
+  resolveFootswitchAction,
+  toggleTunerView,
   type AnagramExampleId,
   type AnagramTunerTelemetry,
   type AnagramViewMode,
@@ -127,7 +129,7 @@ export function renderAnagramPreviewPanel(params: {
   tunerToggleBtn.className = `ghost-btn mini-btn ${snap.view === 'tuner' ? 'active' : ''}`;
   tunerToggleBtn.textContent = snap.view === 'tuner' ? 'Exit Tuner' : 'Tuner (On-Demand)';
   tunerToggleBtn.addEventListener('click', () =>
-    params.callbacks.onChangeView(snap.view === 'tuner' ? 'chain' : 'tuner'),
+    params.callbacks.onChangeView(toggleTunerView(snap.view)),
   );
 
   exampleBtns.append(linearBtn, synthBtn, splitBtn, tunerToggleBtn);
@@ -157,6 +159,9 @@ export function renderAnagramPreviewPanel(params: {
 
   presetWrap.append(presetNum, presetName);
 
+  const headerRight = document.createElement('div');
+  headerRight.className = 'anagram-header-right';
+
   const scenePills = document.createElement('div');
   scenePills.className = 'anagram-scene-pills';
   for (let sc = 1; sc <= 4; sc++) {
@@ -168,16 +173,43 @@ export function renderAnagramPreviewPanel(params: {
     scenePills.append(sBtn);
   }
 
-  lcdHeader.append(presetWrap, scenePills);
+  const headerTunerBtn = document.createElement('button');
+  headerTunerBtn.type = 'button';
+  headerTunerBtn.className = `anagram-header-tuner-btn ${snap.view === 'tuner' ? 'active' : ''}`;
+  headerTunerBtn.textContent = 'TUNER';
+  headerTunerBtn.title = snap.view === 'tuner' ? 'Back to Chain' : 'Open Tuner (On-Demand)';
+  headerTunerBtn.addEventListener('click', () =>
+    params.callbacks.onChangeView(toggleTunerView(snap.view)),
+  );
+
+  headerRight.append(scenePills, headerTunerBtn);
+  lcdHeader.append(presetWrap, headerRight);
   lcd.append(lcdHeader);
 
   if (snap.view === 'tuner') {
     const tunerView = document.createElement('div');
     tunerView.className = 'anagram-tuner-view';
 
-    const tag = document.createElement('div');
+    const tagRow = document.createElement('div');
+    tagRow.className = 'anagram-tuner-tag-row';
+
+    const tag = document.createElement('span');
     tag.className = 'anagram-tuner-tag';
     tag.textContent = 'TUNER';
+
+    const statusBadge = document.createElement('span');
+    statusBadge.className = `anagram-tuner-status ${
+      !snap.tuner.active ? 'inactive' : snap.tuner.inTune ? 'in-tune' : 'off-tune'
+    }`;
+    statusBadge.textContent = !snap.tuner.active
+      ? 'NO SIGNAL'
+      : snap.tuner.inTune
+        ? 'IN TUNE'
+        : snap.tuner.cents < 0
+          ? 'FLAT'
+          : 'SHARP';
+
+    tagRow.append(tag, statusBadge);
 
     const noteEl = document.createElement('div');
     noteEl.className = `anagram-tuner-note ${
@@ -185,21 +217,47 @@ export function renderAnagramPreviewPanel(params: {
     }`;
     noteEl.textContent = snap.tuner.noteName;
 
+    const meter = document.createElement('div');
+    meter.className = 'anagram-tuner-meter';
+    const centerTick = document.createElement('div');
+    centerTick.className = 'anagram-tuner-center-tick';
+    const needle = document.createElement('div');
+    needle.className = `anagram-tuner-needle ${snap.tuner.inTune ? 'in-tune' : ''}`;
+    const clampedCents = Math.max(-50, Math.min(50, snap.tuner.cents));
+    needle.style.left = `${50 + clampedCents}%`;
+    meter.append(centerTick, needle);
+
     const centsEl = document.createElement('div');
     centsEl.className = 'anagram-tuner-cents';
     centsEl.textContent = snap.tuner.active
       ? `${snap.tuner.centsLabel} · ${snap.tuner.freqHz.toFixed(1)} Hz`
       : 'Waiting for bass signal...';
 
-    const meter = document.createElement('div');
-    meter.className = 'anagram-tuner-meter';
-    const needle = document.createElement('div');
-    needle.className = `anagram-tuner-needle ${snap.tuner.inTune ? 'in-tune' : ''}`;
-    const clampedCents = Math.max(-50, Math.min(50, snap.tuner.cents));
-    needle.style.left = `${50 + clampedCents}%`;
-    meter.append(needle);
+    const tunerActions = document.createElement('div');
+    tunerActions.className = 'anagram-tuner-actions';
 
-    tunerView.append(tag, noteEl, meter, centsEl);
+    const sampleSel = document.createElement('select');
+    sampleSel.className = 'transport-select';
+    sampleSel.setAttribute('aria-label', 'Tuner telemetry sample');
+    Object.entries(ANAGRAM_TUNER_SAMPLES).forEach(([key, item]) => {
+      const opt = document.createElement('option');
+      opt.value = key;
+      opt.textContent = item.label;
+      opt.selected = key === params.tunerSampleKey;
+      sampleSel.append(opt);
+    });
+    sampleSel.addEventListener('change', () => {
+      params.callbacks.onSelectTunerSample(sampleSel.value);
+    });
+
+    const backBtn = document.createElement('button');
+    backBtn.type = 'button';
+    backBtn.className = 'anagram-tuner-back-btn';
+    backBtn.textContent = 'Back to Chain';
+    backBtn.addEventListener('click', () => params.callbacks.onChangeView('chain'));
+
+    tunerActions.append(sampleSel, backBtn);
+    tunerView.append(tagRow, noteEl, meter, centsEl, tunerActions);
     lcd.append(tunerView);
   } else {
     const flowStage = document.createElement('div');
@@ -351,34 +409,46 @@ export function renderAnagramPreviewPanel(params: {
 
   const fs4Btn = document.createElement('button');
   fs4Btn.type = 'button';
-  fs4Btn.className = 'anagram-fs-btn nav';
-  fs4Btn.textContent = 'FS4 · ▶';
-  fs4Btn.title = 'FS4: Next chain window';
-  fs4Btn.disabled = snap.windows.length <= 1 || snap.view !== 'chain';
-  fs4Btn.addEventListener('click', () => {
-    if (snap.windows.length <= 1) return;
-    const next = (snap.activeWindowIndex + 1) % snap.windows.length;
-    params.callbacks.onChangeActiveWindow(next);
+  fs4Btn.className = `anagram-fs-btn nav ${snap.view === 'tuner' ? 'tuner-hold-active' : ''}`;
+  fs4Btn.textContent = snap.view === 'tuner' ? 'FS4 · Hold: Exit' : 'FS4 · ▶ (Hold)';
+  fs4Btn.title = 'Short press: Next window · Hold (450ms): Toggle Tuner';
+
+  let holdTimer: ReturnType<typeof setTimeout> | null = null;
+  let holdTriggered = false;
+
+  const clearHold = () => {
+    if (holdTimer !== null) {
+      clearTimeout(holdTimer);
+      holdTimer = null;
+    }
+  };
+
+  fs4Btn.addEventListener('pointerdown', () => {
+    holdTriggered = false;
+    clearHold();
+    holdTimer = setTimeout(() => {
+      holdTriggered = true;
+      if (resolveFootswitchAction(snap.view, 'hold') === 'toggle-tuner') {
+        params.callbacks.onChangeView(toggleTunerView(snap.view));
+      }
+    }, 450);
+  });
+
+  fs4Btn.addEventListener('pointerleave', clearHold);
+  fs4Btn.addEventListener('pointercancel', clearHold);
+  fs4Btn.addEventListener('pointerup', () => {
+    clearHold();
+    if (holdTriggered) {
+      holdTriggered = false;
+      return;
+    }
+    if (resolveFootswitchAction(snap.view, 'short') === 'navigate-window' && snap.windows.length > 1) {
+      const next = (snap.activeWindowIndex + 1) % snap.windows.length;
+      params.callbacks.onChangeActiveWindow(next);
+    }
   });
 
   fsBar.append(fs1Btn, fs2Btn, fs3Btn, fs4Btn);
-
-  if (snap.view === 'tuner') {
-    const sampleSel = document.createElement('select');
-    sampleSel.className = 'transport-select';
-    sampleSel.setAttribute('aria-label', 'Tuner telemetry sample');
-    Object.entries(ANAGRAM_TUNER_SAMPLES).forEach(([key, item]) => {
-      const opt = document.createElement('option');
-      opt.value = key;
-      opt.textContent = item.label;
-      opt.selected = key === params.tunerSampleKey;
-      sampleSel.append(opt);
-    });
-    sampleSel.addEventListener('change', () => {
-      params.callbacks.onSelectTunerSample(sampleSel.value);
-    });
-    fsBar.append(sampleSel);
-  }
 
   bezel.append(lcd, fsBar);
   panel.append(topRow, bezel);

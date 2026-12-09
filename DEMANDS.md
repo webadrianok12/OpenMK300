@@ -28,6 +28,7 @@ Legenda: `[ ]` Pendente | `[~]` Em andamento | `[x]` Concluída | `[!]` Bloquead
 - [x] `UI-02d` Organização da cadeia em 2 linhas na prévia estilo Anagram (`splitBlocksIntoTwoRows` + conector contínuo entre linhas) com pedais, `AMP NAM` e `CAB` maiores e mais legíveis, mantendo bifurcação `A/B`, Preset + `S1..S4`, afinador sob demanda e zero indicador de volume/rolagem
 - [x] `UI-02e` Janela adaptativa para 4 footswitches (`FS1`/`FS4` navegam janelas, `FS2`/`FS3` alternam Active/Bypass dos blocos em foco) e enquadramento por largura/tipo (`pair` de 2 compactos, `single-wide` para `Bass Synth`, `amp-cab-stack` para `AMP` em cima + `CAB` embaixo) em `web-editor/` + `docs/UI_ANAGRAM.md`
 - [x] `UI-02f` Exibição pareada do `Split A/B` (trilha A em cima, trilha B embaixo, incluindo linha limpa `Direct A`/`Direct B` quando vazia) com capacidade adaptativa de `1+1` até o máximo de `4+4` blocos por janela na prévia Anagram (`web-editor/` + `docs/UI_ANAGRAM.md`)
+- [x] `UI-02g` Acesso direto ao **Tuner** pelo cabeçalho da tela simulada (`TUNER` ao lado de `S1..S4`) e por **hold** (450 ms) no footswitch `FS4`, com visualização dedicada `480×320` (nota, desvio em cents `-50c..+50c`, status `IN TUNE`/`FLAT`/`SHARP`, seletor de amostra e botão `Back to Chain`, zero volume)
 
 ## Fase 2.5 — Editor Web (Substituto do M-EFCS)
 - [x] `WEB-01` Bootstrap `web-editor/` + protocolo binário/SysEx 7-bit com CRC-16 + `MockTransport` (Spec: `specs/SPEC_WEB_EDITOR.md`)

@@ -7,7 +7,9 @@ import {
   createAnagramExamplePreset,
   formatMidiNoteName,
   formatSignedCents,
+  resolveFootswitchAction,
   splitBlocksIntoTwoRows,
+  toggleTunerView,
 } from '../src/model/anagramUiModel.ts';
 import { applySceneToSlots } from '../src/model/chainState.ts';
 import { defaultParamsForBlock } from '../src/model/dspSchema.ts';
@@ -226,5 +228,16 @@ describe('UI-02b: Anagram Minimalist Signal-Flow UI Model', () => {
     expect(formatSignedCents(-8.2)).toBe('-8c');
     expect(ANAGRAM_PALETTE.bg).toBe('#0B0D10');
     expect(ANAGRAM_PALETTE.active).toBe('#00E5A8');
+  });
+
+  it('toggles Tuner via header shortcut and footswitch hold without affecting short-press nav', () => {
+    let view = toggleTunerView('chain');
+    expect(view).toBe('tuner');
+    expect(resolveFootswitchAction('chain', 'hold')).toBe('toggle-tuner');
+    expect(resolveFootswitchAction('tuner', 'hold')).toBe('toggle-tuner');
+    expect(resolveFootswitchAction('chain', 'short')).toBe('navigate-window');
+    expect(resolveFootswitchAction('tuner', 'short')).toBe('none');
+    view = toggleTunerView(view);
+    expect(view).toBe('chain');
   });
 });

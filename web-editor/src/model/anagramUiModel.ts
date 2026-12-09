@@ -141,6 +141,20 @@ export function formatSignedCents(cents: number): string {
   return rounded >= 0 ? `+${rounded}c` : `${rounded}c`;
 }
 
+export function toggleTunerView(current: AnagramViewMode): AnagramViewMode {
+  return current === 'tuner' ? 'chain' : 'tuner';
+}
+
+export function resolveFootswitchAction(
+  currentView: AnagramViewMode,
+  pressKind: 'short' | 'hold',
+): 'toggle-tuner' | 'navigate-window' | 'none' {
+  if (pressKind === 'hold') {
+    return 'toggle-tuner';
+  }
+  return currentView === 'chain' ? 'navigate-window' : 'none';
+}
+
 export function splitBlocksIntoTwoRows(blocks: AnagramVisibleBlock[]): {
   row1: AnagramVisibleBlock[];
   row2: AnagramVisibleBlock[];
