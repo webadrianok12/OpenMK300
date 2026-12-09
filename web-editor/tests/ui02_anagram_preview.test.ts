@@ -3,12 +3,14 @@ import {
   ANAGRAM_PALETTE,
   ANAGRAM_TUNER_SAMPLES,
   buildAnagramSnapshot,
+  computeSplitWindows,
   createAnagramExamplePreset,
   formatMidiNoteName,
   formatSignedCents,
   splitBlocksIntoTwoRows,
 } from '../src/model/anagramUiModel.ts';
 import { applySceneToSlots } from '../src/model/chainState.ts';
+import { defaultParamsForBlock } from '../src/model/dspSchema.ts';
 import { renderPedalSvg } from '../src/ui/pedalArtwork.ts';
 
 describe('UI-02b: Anagram Minimalist Signal-Flow UI Model', () => {
@@ -62,6 +64,73 @@ describe('UI-02b: Anagram Minimalist Signal-Flow UI Model', () => {
     const smallRow = splitBlocksIntoTwoRows(snap.blocks.slice(0, 2));
     expect(smallRow.row1.length).toBe(2);
     expect(smallRow.row2.length).toBe(0);
+  });
+
+  it('frames Split A/B paired (A top, B bottom) from 1+1 up to max 4+4', () => {
+    const abPreset = createAnagramExamplePreset('ab_split_bass');
+    const abSnap = buildAnagramSnapshot({
+      view: 'chain',
+      presetIndex: 0,
+      presetName: abPreset.presetName,
+      activeScene: 0,
+      slots: abPreset.slots,
+      selectedVisibleIndex: 0,
+      activeWindowIndex: 1,
+      tuner: ANAGRAM_TUNER_SAMPLES.silent.telemetry,
+    });
+
+    // Window 0: [GATE, COMP], Window 1: A/B(1+2) with cap=2, Window 2: [CAB]
+    expect(abSnap.windows.map((w) => w.kind)).toEqual(['pair', 'ab-split', 'single']);
+    expect(abSnap.activeWindow?.kind).toBe('ab-split');
+    expect(abSnap.activeWindow?.splitCapacity).toBe(2);
+    expect(abSnap.activeWindow?.laneABlocks?.map((b) => b.label)).toEqual(['AMP']);
+    expect(abSnap.activeWindow?.laneBBlocks?.map((b) => b.label)).toEqual(['OCT', 'EQ']);
+    expect(abSnap.fs2Block?.label).toBe('AMP');
+    expect(abSnap.fs3Block?.label).toBe('OCT');
+
+    // 1+1 when wide Bass Synth block is inside split
+    const mkBlock = (idx: number, type: 'gate' | 'comp' | 'synth' | 'oc5' | 'gain_eq', lane: 'A' | 'B') => ({
+      slotIndex: idx,
+      visibleIndex: idx,
+      slot: { id: `b${idx}`, type, bypassed: false, lane, params: defaultParamsForBlock(type) },
+      type,
+      label: type.toUpperCase(),
+      lane,
+      bypassed: false,
+      selected: false,
+    });
+
+    const split1x1 = computeSplitWindows(
+      [mkBlock(0, 'synth', 'A'), mkBlock(1, 'comp', 'A')],
+      [mkBlock(2, 'oc5', 'B')],
+    );
+    expect(split1x1.length).toBe(2);
+    expect(split1x1[0].splitCapacity).toBe(1);
+    expect(split1x1[0].laneABlocks?.length).toBe(1);
+    expect(split1x1[0].laneBBlocks?.length).toBe(1);
+
+    // 4+4 max per window, paging 5+5 into [4+4, 1+1]
+    const laneA5 = [
+      mkBlock(0, 'gate', 'A'),
+      mkBlock(1, 'comp', 'A'),
+      mkBlock(2, 'oc5', 'A'),
+      mkBlock(3, 'gain_eq', 'A'),
+      mkBlock(4, 'gate', 'A'),
+    ];
+    const laneB5 = [
+      mkBlock(5, 'comp', 'B'),
+      mkBlock(6, 'oc5', 'B'),
+      mkBlock(7, 'gain_eq', 'B'),
+      mkBlock(8, 'gate', 'B'),
+      mkBlock(9, 'comp', 'B'),
+    ];
+    const split4x4 = computeSplitWindows(laneA5, laneB5);
+    expect(split4x4.length).toBe(2);
+    expect(split4x4[0].splitCapacity).toBe(4);
+    expect(split4x4[0].laneABlocks?.length).toBe(4);
+    expect(split4x4[0].laneBBlocks?.length).toBe(4);
+    expect(split4x4[1].laneABlocks?.length).toBe(1);
+    expect(split4x4[1].laneBBlocks?.length).toBe(1);
   });
 
   it('supports linear chain without A/B split and groups AMP+CAB into a stacked window', () => {

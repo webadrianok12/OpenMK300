@@ -23,6 +23,7 @@
      - **Blocos compactos/padrão:** **2 blocos** lado a lado (`FS2` = esquerdo, `FS3` = direito).
      - **Bloco longo (ex.: `Bass Synth`):** **1 bloco** em destaque para preservar legibilidade.
      - **Combo `AMP` + `CAB`:** `AMP` posicionado em cima (`FS2`) e `CAB` embaixo (`FS3`).
+     - **Trecho `Split A/B`:** sempre pareado com **trilha A em cima** e **trilha B embaixo** (incluindo linha limpa `Direct A`/`Direct B` quando vazia), escalando de **`1+1`** (quando há blocos largos) ou **`2+2`** até o máximo de **`4+4`** blocos por janela sem barra de rolagem.
 4. **Zero Indicador de Volume na Tela:**
    - **Proibido** exibir barra, medidor ou número de volume na tela da pedaleira.
    - O volume pós-cadeia é controlado exclusivamente pelo **pedal físico de expressão** (`fw_control_set_expr_pedal()`), mantendo a interface limpa.

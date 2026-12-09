@@ -1192,6 +1192,69 @@ input {
   height: 92px;
 }
 
+.anagram-split-window {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+}
+
+.anagram-split-lane {
+  width: 100%;
+  justify-content: center;
+  gap: 10px;
+}
+
+.anagram-split-window.cap-1 .anagram-focus-pedal.mode-split.size-pedal .anagram-pedal-svg-host,
+.anagram-split-window.cap-1 .anagram-focus-pedal.mode-split.size-synth .anagram-pedal-svg-host {
+  width: 68px;
+  height: 96px;
+}
+
+.anagram-split-window.cap-1 .anagram-focus-pedal.mode-split.size-amp .anagram-pedal-svg-host {
+  width: 102px;
+  height: 74px;
+}
+
+.anagram-split-window.cap-1 .anagram-focus-pedal.mode-split.size-cab .anagram-pedal-svg-host {
+  width: 78px;
+  height: 90px;
+}
+
+.anagram-split-window.cap-2 .anagram-focus-pedal.mode-split.size-pedal .anagram-pedal-svg-host {
+  width: 52px;
+  height: 80px;
+}
+
+.anagram-split-window.cap-2 .anagram-focus-pedal.mode-split.size-amp .anagram-pedal-svg-host {
+  width: 82px;
+  height: 58px;
+}
+
+.anagram-split-window.cap-2 .anagram-focus-pedal.mode-split.size-cab .anagram-pedal-svg-host {
+  width: 62px;
+  height: 72px;
+}
+
+.anagram-split-window.cap-3 .anagram-focus-pedal.mode-split.size-pedal .anagram-pedal-svg-host,
+.anagram-split-window.cap-4 .anagram-focus-pedal.mode-split.size-pedal .anagram-pedal-svg-host {
+  width: 44px;
+  height: 68px;
+}
+
+.anagram-split-window.cap-3 .anagram-focus-pedal.mode-split.size-amp .anagram-pedal-svg-host,
+.anagram-split-window.cap-4 .anagram-focus-pedal.mode-split.size-amp .anagram-pedal-svg-host {
+  width: 66px;
+  height: 48px;
+}
+
+.anagram-split-window.cap-3 .anagram-focus-pedal.mode-split.size-cab .anagram-pedal-svg-host,
+.anagram-split-window.cap-4 .anagram-focus-pedal.mode-split.size-cab .anagram-pedal-svg-host {
+  width: 52px;
+  height: 60px;
+}
+
 .anagram-pedal-btn.size-pedal,
 .anagram-pedal-btn.size-synth,
 .anagram-pedal-btn.size-amp,

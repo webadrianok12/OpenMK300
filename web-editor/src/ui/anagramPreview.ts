@@ -20,8 +20,8 @@ export interface AnagramPreviewCallbacks {
 
 function createFocusPedalCard(
   blk: AnagramVisibleBlock,
-  footLabel: 'FS2' | 'FS3',
-  layoutMode: 'normal' | 'wide' | 'stack',
+  footLabel: 'FS2' | 'FS3' | null,
+  layoutMode: 'normal' | 'wide' | 'stack' | 'split',
   callbacks: AnagramPreviewCallbacks,
 ): HTMLButtonElement {
   const sizeClass =
@@ -45,18 +45,22 @@ function createFocusPedalCard(
   ]
     .filter(Boolean)
     .join(' ');
-  card.title = `${footLabel} · ${blk.label} (${blk.bypassed ? 'Bypassed' : 'Active'}) · Click to toggle`;
+  const prefix = footLabel ? `${footLabel} · ` : '';
+  card.title = `${prefix}${blk.label} (${blk.bypassed ? 'Bypassed' : 'Active'}) · Click to toggle`;
   card.setAttribute('aria-pressed', String(!blk.bypassed));
 
-  const badge = document.createElement('span');
-  badge.className = `anagram-fs-badge ${blk.bypassed ? 'bypassed' : 'active'}`;
-  badge.textContent = blk.lane !== 'MAIN' ? `${footLabel} · ${blk.lane}` : footLabel;
+  if (footLabel) {
+    const badge = document.createElement('span');
+    badge.className = `anagram-fs-badge ${blk.bypassed ? 'bypassed' : 'active'}`;
+    badge.textContent = blk.lane !== 'MAIN' ? `${footLabel} · ${blk.lane}` : footLabel;
+    card.append(badge);
+  }
 
   const svgHost = document.createElement('span');
   svgHost.className = 'anagram-pedal-svg-host';
   svgHost.innerHTML = renderPedalSvg(blk.slot, blk.slotIndex, blk.lane !== 'MAIN');
 
-  card.append(badge, svgHost);
+  card.append(svgHost);
   card.addEventListener('click', () => {
     callbacks.onToggleBlockBypass(blk.slotIndex);
   });
@@ -206,6 +210,49 @@ export function renderAnagramPreviewPanel(params: {
       emptyMsg.className = 'anagram-empty-msg';
       emptyMsg.textContent = 'CHAIN EMPTY';
       flowStage.append(emptyMsg);
+    } else if (snap.activeWindow.kind === 'ab-split') {
+      const cap = snap.activeWindow.splitCapacity ?? 2;
+      const splitWrap = document.createElement('div');
+      splitWrap.className = `anagram-split-window cap-${cap}`;
+
+      const laneA = snap.activeWindow.laneABlocks ?? [];
+      const rowA = document.createElement('div');
+      rowA.className = 'anagram-branch-row branch-a anagram-split-lane';
+      const tagA = document.createElement('span');
+      tagA.className = 'anagram-branch-tag a';
+      tagA.textContent = 'A';
+      rowA.append(tagA);
+      if (laneA.length === 0) {
+        const directA = document.createElement('span');
+        directA.className = 'anagram-branch-thru';
+        directA.textContent = 'Direct A';
+        rowA.append(directA);
+      } else {
+        laneA.forEach((b, idx) =>
+          rowA.append(createFocusPedalCard(b, idx === 0 ? 'FS2' : null, 'split', params.callbacks)),
+        );
+      }
+
+      const laneB = snap.activeWindow.laneBBlocks ?? [];
+      const rowB = document.createElement('div');
+      rowB.className = 'anagram-branch-row branch-b anagram-split-lane';
+      const tagB = document.createElement('span');
+      tagB.className = 'anagram-branch-tag b';
+      tagB.textContent = 'B';
+      rowB.append(tagB);
+      if (laneB.length === 0) {
+        const directB = document.createElement('span');
+        directB.className = 'anagram-branch-thru';
+        directB.textContent = 'Direct B';
+        rowB.append(directB);
+      } else {
+        laneB.forEach((b, idx) =>
+          rowB.append(createFocusPedalCard(b, idx === 0 ? 'FS3' : null, 'split', params.callbacks)),
+        );
+      }
+
+      splitWrap.append(rowA, rowB);
+      flowStage.append(splitWrap);
     } else if (snap.activeWindow.kind === 'amp-cab-stack') {
       const stack = document.createElement('div');
       stack.className = 'anagram-amp-cab-stack';
@@ -253,7 +300,10 @@ export function renderAnagramPreviewPanel(params: {
         const pill = document.createElement('button');
         pill.type = 'button';
         pill.className = `anagram-win-pill ${win.windowIndex === snap.activeWindowIndex ? 'active' : ''}`;
-        pill.textContent = win.blocks.map((b) => b.label).join(win.kind === 'amp-cab-stack' ? '+' : '·');
+        pill.textContent =
+          win.kind === 'ab-split'
+            ? `A/B(${win.laneABlocks?.length ?? 0}+${win.laneBBlocks?.length ?? 0})`
+            : win.blocks.map((b) => b.label).join(win.kind === 'amp-cab-stack' ? '+' : '·');
         pill.addEventListener('click', () => params.callbacks.onChangeActiveWindow(win.windowIndex));
         navStrip.append(pill);
       });

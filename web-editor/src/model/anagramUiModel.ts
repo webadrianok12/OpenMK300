@@ -22,12 +22,15 @@ export const ANAGRAM_PALETTE = {
 
 export type AnagramViewMode = 'chain' | 'tuner';
 export type AnagramLane = 'MAIN' | 'A' | 'B';
-export type AnagramWindowKind = 'pair' | 'single-wide' | 'amp-cab-stack' | 'single';
+export type AnagramWindowKind = 'pair' | 'single-wide' | 'amp-cab-stack' | 'single' | 'ab-split';
 
 export interface AnagramFocusWindow {
   windowIndex: number;
   kind: AnagramWindowKind;
   blocks: AnagramVisibleBlock[];
+  laneABlocks?: AnagramVisibleBlock[];
+  laneBBlocks?: AnagramVisibleBlock[];
+  splitCapacity?: 1 | 2 | 3 | 4;
 }
 
 export interface AnagramTunerTelemetry {
@@ -203,6 +206,65 @@ export function computeAdaptiveWindows(blocks: AnagramVisibleBlock[]): AnagramFo
   return windows;
 }
 
+export function computeSplitWindows(
+  laneABlocks: AnagramVisibleBlock[],
+  laneBBlocks: AnagramVisibleBlock[],
+  startIndex = 0,
+): AnagramFocusWindow[] {
+  const maxLen = Math.max(laneABlocks.length, laneBBlocks.length, 1);
+  const hasWideBlock =
+    laneABlocks.some((b) => b.type === 'synth') ||
+    laneBBlocks.some((b) => b.type === 'synth');
+
+  const cap: 1 | 2 | 3 | 4 = hasWideBlock
+    ? 1
+    : maxLen >= 4
+      ? 4
+      : maxLen === 3
+        ? 3
+        : maxLen === 2
+          ? 2
+          : 1;
+
+  const windows: AnagramFocusWindow[] = [];
+  for (let offset = 0; offset < maxLen; offset += cap) {
+    const sliceA = laneABlocks.slice(offset, offset + cap);
+    const sliceB = laneBBlocks.slice(offset, offset + cap);
+    windows.push({
+      windowIndex: startIndex + windows.length,
+      kind: 'ab-split',
+      blocks: [...sliceA, ...sliceB],
+      laneABlocks: sliceA,
+      laneBBlocks: sliceB,
+      splitCapacity: cap,
+    });
+  }
+  return windows;
+}
+
+export function computeAdaptiveWindowsForFlow(
+  flow: AnagramSignalFlow,
+  hasAbSplit: boolean,
+): AnagramFocusWindow[] {
+  if (!hasAbSplit) {
+    return computeAdaptiveWindows(flow.preBlocks);
+  }
+
+  const windows: AnagramFocusWindow[] = [];
+  const pushLinear = (list: AnagramVisibleBlock[]) => {
+    computeAdaptiveWindows(list).forEach((w) => {
+      windows.push({ ...w, windowIndex: windows.length });
+    });
+  };
+
+  pushLinear(flow.preBlocks);
+  computeSplitWindows(flow.laneABlocks, flow.laneBBlocks, windows.length).forEach((w) => {
+    windows.push({ ...w, windowIndex: windows.length });
+  });
+  pushLinear(flow.postBlocks);
+  return windows;
+}
+
 export function buildAnagramSnapshot(params: {
   view: AnagramViewMode;
   presetIndex: number;
@@ -271,7 +333,13 @@ export function buildAnagramSnapshot(params: {
     }
   });
 
-  const windows = computeAdaptiveWindows(blocks);
+  const flow: AnagramSignalFlow = {
+    preBlocks,
+    laneABlocks,
+    laneBBlocks,
+    postBlocks,
+  };
+  const windows = computeAdaptiveWindowsForFlow(flow, hasAbSplit);
   let activeWindowIdx = params.activeWindowIndex ?? 0;
   if (windows.length === 0) {
     activeWindowIdx = 0;
@@ -295,6 +363,15 @@ export function buildAnagramSnapshot(params: {
     blocks[selectedIdx].selected = true;
   }
 
+  const fs2Block =
+    activeWindow?.kind === 'ab-split'
+      ? (activeWindow.laneABlocks?.[0] ?? null)
+      : (activeWindow?.blocks[0] ?? null);
+  const fs3Block =
+    activeWindow?.kind === 'ab-split'
+      ? (activeWindow.laneBBlocks?.[0] ?? null)
+      : (activeWindow?.blocks[1] ?? null);
+
   const inTune =
     params.tuner.active &&
     params.tuner.confidence >= 0.5 &&
@@ -308,17 +385,12 @@ export function buildAnagramSnapshot(params: {
     hasAbSplit,
     showVolumeIndicator: false,
     blocks,
-    flow: {
-      preBlocks,
-      laneABlocks,
-      laneBBlocks,
-      postBlocks,
-    },
+    flow,
     windows,
     activeWindowIndex: activeWindowIdx,
     activeWindow,
-    fs2Block: activeWindow?.blocks[0] ?? null,
-    fs3Block: activeWindow?.blocks[1] ?? null,
+    fs2Block,
+    fs3Block,
     selectedVisibleIndex: selectedIdx,
     tuner: {
       active: params.tuner.active,
