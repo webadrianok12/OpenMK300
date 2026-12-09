@@ -54,6 +54,26 @@ if [[ "$DEMAND" == "FW-02" ]]; then
   exit 0
 fi
 
+# Para FW-03, valida build pi32v2, testes de protocolo SysEx/CRC-16/cenas/telemetria e core-dsp
+if [[ "$DEMAND" == "FW-03" ]]; then
+  echo "[FW-03] Compilando fw-mk300 (pi32v2 -mcpu=r3), auditando nm/FPU/footprint e empacotando offline..."
+  make -C fw-mk300 clean verify
+  echo "[FW-03] Rodando testes unitarios de protocolo SysEx 7-bit, CRC-16, cenas, pedal e telemetria..."
+  shopt -s nullglob
+  CORE_SRCS=(core-dsp/src/*.c)
+  shopt -u nullglob
+  gcc -std=c99 -O2 -Wdouble-promotion -Wall -Wextra -Werror -Ifw-mk300/include -Icore-dsp/include \
+    fw-mk300/tests/test_fw_protocol.c \
+    fw-mk300/src/fw_sysex.c fw-mk300/src/fw_transport.c fw-mk300/src/fw_control.c fw-mk300/src/fw_audio.c \
+    "${CORE_SRCS[@]}" -lm -o out/test_fw_protocol
+  ./out/test_fw_protocol
+  gcc -std=c99 -O2 -Wdouble-promotion -Wall -Wextra -Werror -Icore-dsp/include \
+    core-dsp/tests/test_core_dsp.c "${CORE_SRCS[@]}" -o out/test_core_dsp
+  ./out/test_core_dsp
+  echo "=== PASS: FW-03 ==="
+  exit 0
+fi
+
 # 2. Auditoria estatica e cross-compile pi32v2 (C99 freestanding, zero double/alloc/soft-float)
 echo "[2/5] Auditando invariantes C99 freestanding / pi32v2 em core-dsp/..."
 if [[ ! -d "core-dsp/src" || ! -d "core-dsp/include" ]]; then

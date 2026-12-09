@@ -33,7 +33,9 @@ FORBIDDEN_SYMS := \b(malloc|calloc|realloc|free|printf|fprintf|puts|__adddf3|__s
 
 all: $(FWSC)
 
-$(OBJ_DIR)/fw/%.o: src/%.c include/fw_config.h include/fw_audio.h
+FW_HDRS := $(wildcard include/*.h)
+
+$(OBJ_DIR)/fw/%.o: src/%.c $(FW_HDRS)
 	@mkdir -p $(OBJ_DIR)/fw
 	$(CC) $(CFLAGS) -c $< -o $@
 

@@ -1,5 +1,7 @@
 #include "fw_audio.h"
 #include "fw_config.h"
+#include "fw_control.h"
+#include "fw_transport.h"
 
 static FwRuntimeInfo g_fw_info = {
     0x4D4B3330UL, /* "MK30" */
@@ -29,9 +31,12 @@ void fw_main(void) {
     g_fw_info.fpu_sanity = fw_fpu_sanity_step(seed, 1.5f);
 
     fw_audio_init();
+    fw_transport_init();
+    fw_control_init();
 
     for (i = 0U; i < FW_AUDIO_BLOCK_FRAMES; ++i) {
         g_audio_block[i] = ((i & 1U) != 0U) ? 0.1f : -0.1f;
     }
     fw_audio_process_block(g_audio_block, FW_AUDIO_BLOCK_FRAMES);
+    fw_control_poll();
 }

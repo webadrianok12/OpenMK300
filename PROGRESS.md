@@ -4,10 +4,15 @@
 
 ## Estado Atual
 - **Fase ativa:** Fase 3 — Firmware Customizado MK-300 (`fw-mk300/`)
-- **Última demanda concluída:** `FW-02` (integração `core-dsp/` a `48000 Hz`/`f32` com cadeia de 16 slots + split/merge A/B + auditoria de memória/CPU)
-- **Bloqueios abertos:** Aguardando autorização explícita para iniciar `FW-03`; portão `[HITL]` `UI-01` e conferência humana de `WEB-01..WEB-03` pendentes
+- **Última demanda concluída:** `FW-03` (parser SysEx 7-bit + CRC-16/CCITT-FALSE, transporte abstrato, 4 cenas, pedal de expressão pós-cadeia e telemetria do afinador)
+- **Bloqueios abertos:** Aguardando autorização explícita para iniciar `FW-04`; portão `[HITL]` `UI-01` e conferência humana de `WEB-01..WEB-03` pendentes
 
 ## Log de Iterações
+### [2026-12-08] `FW-03` — Iteração 1/6
+- **Hipótese / Ação:** Implementado protocolo SysEx 7-bit (`0xF0 0x7D 0x4D 0x4B ... 0xF7`) + CRC-16/CCITT-FALSE em `fw-mk300/include/fw_sysex.h` e `fw-mk300/src/fw_sysex.c`; camada de transporte abstrata (`FwTransportOps`) em `fw-mk300/include/fw_transport.h` e `fw-mk300/src/fw_transport.c`; despachante de mensagens (`PING`/`PONG`, `PARAM_SET_LIVE`, `SLOT_BYPASS`, `SLOT_REORDER` in-place sem `memcpy`, `SLOT_SET_TYPE`, `SCENE_SELECT`, `CHAIN_SYNC`, `PRESET_DUMP_REQ`/`DATA`, `ACK`/`NACK`), 4 cenas preservando topologia, pedal de expressão pós-cadeia suavizado em `fw_audio.c` e `TUNER_TELEMETRY` em `fw-mk300/include/fw_control.h` e `fw-mk300/src/fw_control.c`; suíte unitária em `fw-mk300/tests/test_fw_protocol.c` e alvo `FW-03` em `scripts/verify.sh`. `core-dsp/` intacto; nenhuma gravação em hardware executada.
+- **Comando de verificação:** `./scripts/verify.sh FW-03`
+- **Resultado:** PASS (`exit 0`; `app.bin` `38,412 B` / `1,302,240 B` [`2.95%`]; SDRAM `3,203,383 B` / `8 MiB` [`38.19%`]; `mk300_custom.fwsc` `65,044 B` `crc=0xe648`; `nm` 0 símbolos proibidos/indefinidos; FPU HW `(f)` ativa; `All fw-mk300 protocol/scenes/telemetry tests passed`; `All core-dsp unit tests passed`).
+- **Próximo passo:** **PARAR** antes de `FW-04` conforme escopo travado de `FW-03`.
 ### [2026-12-08] `FW-02` — Iteração 1/6
 - **Hipótese / Ação:** Integrado `core-dsp/` (todos os 9 fontes C99) ao `fw-mk300/`: criados `fw-mk300/include/fw_audio.h` e `fw-mk300/src/fw_audio.c` (`fw_audio_init`, `fw_audio_reset`, `fw_audio_process_block` a `48000 Hz`/`f32`/64 amostras com sanitização `NaN`/`Inf` e cadeia de 16 slots `Gate -> Comp -> Split(A: SubOctaver | B: GainEQ) -> Merge -> AmpNAM -> CabIR -> Tuner`), atualizado `fw-mk300/src/main.c` e `fw-mk300/Makefile` para compilar e linkar `core-dsp` + `fw-mk300` em `pi32v2 -mcpu=r3`, criado `fw-mk300/tools/audit_footprint.py` e documentada a auditoria de memória/CPU em `docs/FW_MEMORY_CPU_AUDIT.md`, além do alvo `FW-02` em `scripts/verify.sh`. `core-dsp/` permaneceu intacto e nenhuma gravação em hardware foi executada.
 - **Comando de verificação:** `./scripts/verify.sh FW-02`

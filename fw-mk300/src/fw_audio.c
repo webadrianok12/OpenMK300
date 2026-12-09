@@ -80,8 +80,12 @@ void fw_audio_init(void) {
     g_audio_stats.samples_processed = 0U;
     g_audio_stats.nan_clamped_count = 0U;
     g_audio_stats.last_peak = 0.0f;
+    g_audio_stats.post_gain_cur = 1.0f;
+    g_audio_stats.post_gain_target = 1.0f;
     g_audio_stats.tuner_freq_hz = 0.0f;
     g_audio_stats.tuner_cents = 0.0f;
+    g_audio_stats.tuner_confidence = 0.0f;
+    g_audio_stats.tuner_midi_note = 0;
     g_audio_stats.tuner_active = false;
 }
 
@@ -89,9 +93,17 @@ void fw_audio_reset(void) {
     dsp_chain_reset(&g_dsp_chain);
 }
 
+void fw_audio_set_post_gain(float target_gain) {
+    g_audio_stats.post_gain_target = dsp_clampf(dsp_sanitize(target_gain), 0.0f, 1.0f);
+}
+
 void fw_audio_process_block(float *samples, uint32_t num_samples) {
     uint32_t i;
+    uint32_t s;
     float peak = 0.0f;
+    float g_cur = g_audio_stats.post_gain_cur;
+    float g_tgt = g_audio_stats.post_gain_target;
+    const float smooth = 0.015f; /* ~1.4 ms @ 48 kHz anti-click */
     dsp_tuner_result_t tres;
 
     if (samples == (float *)0 || num_samples == 0U) {
@@ -99,9 +111,9 @@ void fw_audio_process_block(float *samples, uint32_t num_samples) {
     }
 
     for (i = 0U; i < num_samples; ++i) {
-        float s = samples[i];
-        float clean = dsp_sanitize(s);
-        if (clean != s) {
+        float src = samples[i];
+        float clean = dsp_sanitize(src);
+        if (clean != src) {
             g_audio_stats.nan_clamped_count++;
         }
         samples[i] = clean;
@@ -110,10 +122,14 @@ void fw_audio_process_block(float *samples, uint32_t num_samples) {
     dsp_chain_process(&g_dsp_chain, samples, num_samples);
 
     for (i = 0U; i < num_samples; ++i) {
-        float s = samples[i];
-        float clean = dsp_sanitize(s);
+        float src;
+        float clean;
         float abs_s;
-        if (clean != s) {
+
+        g_cur += (g_tgt - g_cur) * smooth;
+        src = samples[i] * g_cur;
+        clean = dsp_sanitize(src);
+        if (clean != src) {
             g_audio_stats.nan_clamped_count++;
         }
         samples[i] = clean;
@@ -123,15 +139,21 @@ void fw_audio_process_block(float *samples, uint32_t num_samples) {
         }
     }
 
+    g_audio_stats.post_gain_cur = g_cur;
     g_audio_stats.blocks_processed++;
     g_audio_stats.samples_processed += num_samples;
     g_audio_stats.last_peak = peak;
 
-    if (g_dsp_chain.slots[9].type == DSP_SLOT_TUNER) {
-        dsp_tuner_get_result(&g_dsp_chain.slots[9].params.tuner, &tres);
-        g_audio_stats.tuner_freq_hz = tres.freq_hz;
-        g_audio_stats.tuner_cents = tres.cents;
-        g_audio_stats.tuner_active = tres.active;
+    for (s = 0U; s < DSP_MAX_SLOTS; ++s) {
+        if (g_dsp_chain.slots[s].type == DSP_SLOT_TUNER && !g_dsp_chain.slots[s].bypassed) {
+            dsp_tuner_get_result(&g_dsp_chain.slots[s].params.tuner, &tres);
+            g_audio_stats.tuner_freq_hz = tres.freq_hz;
+            g_audio_stats.tuner_cents = tres.cents;
+            g_audio_stats.tuner_confidence = tres.confidence;
+            g_audio_stats.tuner_midi_note = tres.midi_note;
+            g_audio_stats.tuner_active = tres.active;
+            break;
+        }
     }
 }
 
