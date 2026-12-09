@@ -216,6 +216,54 @@ if [[ "$DEMAND" == "FW-09" ]]; then
   exit 0
 fi
 
+# Para FW-10 [HITL], auditoria final integrada (fw-mk300 + core-dsp + web-editor). NUNCA grava na MK-300.
+if [[ "$DEMAND" == "FW-10" ]]; then
+  echo "[FW-10] 1/5 Build limpo pi32v2 + auditoria nm/FPU/footprint + preservacao de boot oficial (0x000000-0x005FFF)..."
+  make -C fw-mk300 clean verify
+  echo "[FW-10] 2/5 Validando integridade da imagem offline (.fwsc/.ufw, CRCs, boot oficial, ELF)..."
+  "$PYTHON_BIN" fw-mk300/tools/validate_image.py \
+    --fwsc out/fw-mk300/mk300_custom.fwsc --ufw out/fw-mk300/mk300_custom.ufw \
+    --app-bin out/fw-mk300/app.bin --elf out/fw-mk300/mk300_fw.elf --json out/fw10_image_report.json
+  test -s docs/FW_FLASH_PLAN.md || { echo "FAIL: docs/FW_FLASH_PLAN.md ausente"; exit 1; }
+  test -s docs/FW_DRIVER_DISCOVERY.md || { echo "FAIL: docs/FW_DRIVER_DISCOVERY.md ausente"; exit 1; }
+  test -s docs/HARDWARE.md || { echo "FAIL: docs/HARDWARE.md ausente"; exit 1; }
+  echo "[FW-10] 3/5 Executando todas as suites fw-mk300..."
+  shopt -s nullglob
+  CORE_SRCS=(core-dsp/src/*.c)
+  shopt -u nullglob
+  FWSRC=(fw-mk300/src/fw_sysex.c fw-mk300/src/fw_transport.c fw-mk300/src/fw_usb_midi.c fw-mk300/src/fw_control.c fw-mk300/src/fw_audio.c fw-mk300/src/fw_flash.c fw-mk300/src/fw_hal.c fw-mk300/src/fw_sfc.c fw-mk300/src/fw_store.c fw-mk300/src/fw_upload.c)
+  gcc -std=c99 -O2 -Wdouble-promotion -Wall -Wextra -Werror -Ifw-mk300/include -Icore-dsp/include \
+    fw-mk300/tests/test_fw_usb_midi.c fw-mk300/src/main.c "${FWSRC[@]}" "${CORE_SRCS[@]}" -lm -o out/test_fw_usb_midi
+  timeout 120 ./out/test_fw_usb_midi
+  for t in test_fw_audio test_fw_storage test_fw_protocol; do
+    gcc -std=c99 -O2 -Wdouble-promotion -Wall -Wextra -Werror -Ifw-mk300/include -Icore-dsp/include \
+      "fw-mk300/tests/$t.c" "${FWSRC[@]}" "${CORE_SRCS[@]}" -lm -o "out/$t"
+    timeout 120 "./out/$t"
+  done
+  echo "[FW-10] 4/5 Executando suite e benchmark core-dsp + pc-harness..."
+  gcc -std=c99 -O2 -Wdouble-promotion -Wall -Wextra -Werror -Icore-dsp/include \
+    core-dsp/tests/test_core_dsp.c "${CORE_SRCS[@]}" -o out/test_core_dsp
+  timeout 120 ./out/test_core_dsp
+  HARNESS_SRCS=(pc-harness/src/*.c)
+  gcc -std=c99 -O2 -Wdouble-promotion -Wall -Wextra -Werror -Icore-dsp/include -Ipc-harness/src -Ipc-harness/third_party \
+    "${HARNESS_SRCS[@]}" "${CORE_SRCS[@]}" -lpthread -lm -ldl -o out/pc-harness
+  ./out/pc-harness render --preset live_rig --in fixtures/bass_a1_55hz.wav --out out/fw10_live_rig_a1.wav
+  "$PYTHON_BIN" scripts/verify_dsp.py fixtures/bass_a1_55hz.wav out/fw10_live_rig_a1.wav live_rig
+  START_MS=$(date +%s%3N)
+  ./out/pc-harness bench --preset octaver --seconds 10
+  END_MS=$(date +%s%3N)
+  ELAPSED=$((END_MS - START_MS))
+  echo "Tempo bench 10s: ${ELAPSED} ms (limite: 200 ms)"
+  if (( ELAPSED > 200 )); then
+    echo "FAIL: benchmark excedeu 200 ms (${ELAPSED} ms)"
+    exit 1
+  fi
+  echo "[FW-10] 5/5 Executando suite e build web-editor (vitest + tsc/vite)..."
+  (cd web-editor && timeout 300 npx vitest run && timeout 300 npm run build)
+  echo "=== PASS: FW-10 (auditoria final integrada offline; NENHUMA gravacao realizada; gravacao fisica = NO-GO ate decisao humana) ==="
+  exit 0
+fi
+
 # 2. Auditoria estatica e cross-compile pi32v2 (C99 freestanding, zero double/alloc/soft-float)
 echo "[2/5] Auditando invariantes C99 freestanding / pi32v2 em core-dsp/..."
 if [[ ! -d "core-dsp/src" || ! -d "core-dsp/include" ]]; then
