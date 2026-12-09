@@ -4,10 +4,17 @@
 
 ## Estado Atual
 - **Fase ativa:** Fase 3 — Firmware Customizado MK-300 (`fw-mk300/`)
-- **Última demanda concluída:** Alinhamento `.mknam` no `web-editor/` + base abstrata `FwHalOps` (`fw_hal.[ch]`) + cadastro `FW-06..FW-10` (gravação física permanece `NO-GO`)
-- **Bloqueios abertos:** **Gravação física `NO-GO`** (sem confirmação humana e sem abrir a carcaça): bootloader/`PRCT` (`0x0000–0x5FFF`) preservado por `fw_hal_flash_write_allowed` mas ausente no `flash.bin` custom, registradores de clock/SDRAM/áudio/USB-MIDI/SFC pendentes de descoberta *read-only* (`FW-06`), portão `[HITL]` `UI-01` e conferência humana de `WEB-01..WEB-03` pendentes
+- **Última demanda concluída:** `FW-06` (descoberta *read-only* de SFC, startup/áudio 48 kHz e USB-MIDI `Sinco-Midi` para `FW-07..FW-09`, consolidada em `docs/FW_DRIVER_DISCOVERY.md`; gravação física permanece `NO-GO`)
+- **Bloqueios abertos:** **Gravação física `NO-GO`** (sem confirmação humana e sem abrir a carcaça): bitfields completos de `SFC`/`ALNK`/`AUDIO_ADC`/`AUDIO_DAC`/USB EP Bulk e pinos/canais `GPADC` seguem classificados como `ASSUMPTION / OPEN` em `docs/FW_DRIVER_DISCOVERY.md`; aguardando autorização para `FW-07`; portão `[HITL]` `UI-01` e conferência humana de `WEB-01..WEB-03` pendentes
 
 ## Log de Iterações
+### [2026-12-08] `FW-06` — Iteração 1/6
+- **Hipótese / Ação:** Análise estática 100% *read-only* sobre `00_flash.bin`, `app.bin` e `usb_hid_ota.bin` via Python e disassembly `pi32v2` (`objdump -d -mcpu=r3`), consolidada em `docs/FW_DRIVER_DISCOVERY.md` e `docs/HARDWARE.md` (classificando `CONFIRMED` vs `ASSUMPTION / OPEN`). `core-dsp/` intacto; nenhuma gravação ou I/O de hardware executada.
+- **Evidências principais (`CONFIRMED`):**
+  - **Flash/SFC (`FW-07`):** `0x000000–0x005F4F` contém `uboot.boot` + `isd_config.ini`; `0x006000` contém diretório `SYD`; rotina `ota_erase` (`0x1800272a..0x180027e4`) usa comandos SPI NOR `0x81` (**página `256` B**) e `0x20` (**setor `4096` B**); `vm_sfc.c` (`0x1805e148`) e `0x00fe0200`/`0x00fe0224`/`0x00fe0404` identificados.
+  - **Startup/Áudio (`FW-08`):** entrada `0x18000120` ajusta `sp`/`ssp=0x00104f2c`, aciona `0x00fe0e00`, copia seções SDRAM/SRAM e salta para `setup_arch`; `48000 Hz` (`0xbb80`), `DBG_ALNK`, `DBG_AUDIO_DAC`, `DBG_AUDIO_ADC` confirmados; clocks/SDRAM configurados antes por `uboot`+`isd_config`.
+  - **USB-MIDI (`FW-09`):** descritores `MIDIStreaming` (`01/03`, 2 EPs) em `app.bin` (`0x180f8234`) e `ota.bin` (`0x18007aea`), `Sinco-Midi` UTF-16LE (`0x18007be2`), `VID=0x4c4a PID=0x4155` (OTA), handlers `[SYSEX]`/`SYSEX_SNAP`, `PEDAL1`/`PEDAL2` + `DBG_GPADC`.
+- **Próximo passo:** **PARAR** antes de `FW-07` conforme escopo travado de `FW-06`.
 ### [2026-12-08] Alinhamento `.mknam` (`web-editor/`) + Base HAL (`fw-mk300/`) + `FW-06..FW-10` — Iteração 1/6
 - **Hipótese / Ação:** (1) `web-editor/src/model/tone3000Validators.ts` passou a empacotar `.nam` (WaveNet/LSTM) no formato binário `.mknam` (`MKNM` + versão + arch + 48 kHz + topologia/dilatações + pesos `f32` finitos, total `<= 65.536 B` / `<= 16.384` pesos); `buildNamUploadMetaFrame` e `main.ts` incluem CRC-16/CCITT-FALSE no `NAM_UPLOAD_META`. (2) Criada camada abstrata `fw-mk300/include/fw_hal.h` e `fw-mk300/src/fw_hal.c` (`FwHalOps`, proteção explícita de `0x0000–0x5FFF` via `fw_hal_flash_write_allowed`, `flash_write_blocked=true` por padrão, zero registradores/pinos inventados) integrada a `fw_main()` e testada em `fw-mk300/tests/test_fw_storage.c`. (3) Cadastradas demandas `FW-06..FW-10` em `DEMANDS.md`. `core-dsp/` intacto; nenhuma gravação em hardware.
 - **Comando de verificação:** `npm run build` (`web-editor/`) e `./scripts/verify.sh FW-05`

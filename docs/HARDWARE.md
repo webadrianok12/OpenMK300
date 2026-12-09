@@ -46,7 +46,7 @@
   - Taxas de amostragem presentes no binário: **`48000 Hz`** (`0xbb80`, `4x`) e **`44100 Hz`** (`0xac44`, `9x`).
   - Driver USB Audio: `wl83_usb_audio.c`.
 - **USB-MIDI, BLE e Wi-Fi:**
-  - Driver USB-MIDI: `wl83_usb_midi.c`; descritores UTF-16LE **`Sinco-Midi`**, **`Jieli Technology`**, **`USB Composite Device`**.
+  - Driver USB-MIDI: `wl83_usb_midi.c`; descritores UTF-16LE **`Sinco-Midi`**, **`Jieli Technology`**, **`USB Composite Device`**; interface `MIDIStreaming` (`bInterfaceClass=0x01`, `bInterfaceSubClass=0x03`, `bNumEndpoints=2`, `VID=0x4c4a`, `PID=0x4155` no loader OTA — detalhes em `docs/FW_DRIVER_DISCOVERY.md`).
   - Pilha Bluetooth/BLE (`DBG_BT`, `DBG_BT_BLE`, `DBG_BT_BREDR`) e Wi-Fi (`DBG_WF_SDC`, `DBG_WF_SDD`).
 - **Gráficos e Display:**
   - Pilha gráfica: **`LVGL`** + **`JLVG`** (GPU) + **`DMA2D`** + barramentos **`IMB` / `IMD` / `PAP`** (`ctrl_display`).
@@ -57,7 +57,7 @@
 ### 1.4 Empacotamento `.fwsc` / `JLUFW` e Loader OTA (`usb_hid_ota.bin`)
 - **Formato `.fwsc`:** container `JLUFW` (`1,359,648` B) precedido por um wrapper de **20 bytes** inseridos nos offsets `47 + 48*k` (`k = 0..19`).
 - **Ofuscação e CRC:** cabeçalho e payloads ofuscados por LFSR de 16 bits (`0x1021`) com seed `0xFFFF` (diretórios) e `((addr >> 2) ^ 0x980F)` (blocos de 32 B em `app_area_head` / `app.bin`), validados por **CRC-16/XMODEM** (`scripts/unpack_jlufw.py` validou 10/10 entradas do `JLUFW`).
-- **Segurança no loader OTA (`usb_hid_ota.bin`, `39,200` B via 10 chunks LZ4):** valida entradas por **CRC-16**, **chave de 16 bits (`user key`)** e **`VID`/`PID`**. **Zero** ocorrências de strings `RSA`, `ECDSA`, `ED25519`, `SIGN`, `CERT`, `EFUSE`, `AES` ou `SHA` no binário do loader OTA.
+- **Segurança no loader OTA (`usb_hid_ota.bin`, `39,200` B via 10 chunks LZ4):** valida entradas por **CRC-16**, **chave de 16 bits (`user key`)** e **`VID`/`PID`**; rotina de apagamento SPI NOR confirmada usando comandos `0x81` (**página `256` B**) e `0x20` (**setor `4096` B**). **Zero** ocorrências de strings `RSA`, `ECDSA`, `ED25519`, `SIGN`, `CERT`, `EFUSE`, `AES` ou `SHA` no binário do loader OTA.
 
 ---
 
