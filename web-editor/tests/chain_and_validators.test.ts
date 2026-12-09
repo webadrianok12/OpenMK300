@@ -6,7 +6,12 @@ import {
   toggleParallelSplit,
   validateChain,
 } from '../src/model/chainState.ts';
-import { validateNamJson, validateWavIr } from '../src/model/tone3000Validators.ts';
+import {
+  NAM_MKNAM_MAX_BYTES,
+  prepareNamForUpload,
+  validateNamJson,
+  validateWavIr,
+} from '../src/model/tone3000Validators.ts';
 import { buildParamSetLiveFrame, MsgType } from '../src/protocol/messages.ts';
 import { decodeSysExFrame, encodeSysExFrame } from '../src/protocol/sysex7bit.ts';
 import { MockTransport } from '../src/transport/MockTransport.ts';
@@ -101,6 +106,59 @@ describe('Tone3000 Validators', () => {
     });
     const resBig = validateNamJson(tooBig, 'huge.nam');
     expect(resBig.valid).toBe(false);
+
+    // 16384 weights exceeds 65536 B once .mknam header is included
+    const overMknamLimit = JSON.stringify({
+      architecture: 'LSTM',
+      config: { num_layers: 1, hidden_size: 12 },
+      weights: new Array(16384).fill(0.01),
+    });
+    const resOver = validateNamJson(overMknamLimit, 'over_64kb.nam');
+    expect(resOver.valid).toBe(false);
+    expect(resOver.errors.some((e) => e.includes(`${NAM_MKNAM_MAX_BYTES}`))).toBe(true);
+  });
+
+  it('packs WaveNet and LSTM .nam models into .mknam (MKNM) format', () => {
+    const wnJson = JSON.stringify({
+      architecture: 'WaveNet',
+      sample_rate: 48000,
+      config: {
+        layers: [{ channels: 4, kernel_size: 3, gated: true, dilations: [1, 2, 4] }],
+      },
+      weights: [0.25, -0.5, 0.75, 1.0],
+    });
+    const wn = prepareNamForUpload(wnJson, 'wn_nano.nam');
+    expect(wn.archCode).toBe(1);
+    expect(wn.weightCount).toBe(4);
+    expect(wn.bytes.length).toBe(32 + 4 + 3 * 4 + 4 * 4);
+    expect(String.fromCharCode(...wn.bytes.subarray(0, 4))).toBe('MKNM');
+    const wnView = new DataView(wn.bytes.buffer);
+    expect(wnView.getUint32(4, true)).toBe(1); // version
+    expect(wnView.getUint32(8, true)).toBe(1); // WaveNet
+    expect(wnView.getUint32(12, true)).toBe(48000);
+    expect(wnView.getUint32(16, true)).toBe(3); // num_layers
+    expect(wnView.getUint32(20, true)).toBe(4); // channels
+    expect(wnView.getUint32(24, true)).toBe(3); // kernel_size
+    expect(wnView.getUint32(28, true)).toBe(4); // weights
+    expect(wnView.getUint32(32, true)).toBe(1); // gated
+    expect(wnView.getUint32(36, true)).toBe(1); // dilation[0]
+    expect(wnView.getUint32(40, true)).toBe(2); // dilation[1]
+    expect(wnView.getUint32(44, true)).toBe(4); // dilation[2]
+    expect(wnView.getFloat32(48, true)).toBeCloseTo(0.25, 6);
+    expect(wnView.getFloat32(52, true)).toBeCloseTo(-0.5, 6);
+
+    const lstmJson = JSON.stringify({
+      architecture: 'LSTM',
+      config: { num_layers: 1, hidden_size: 12 },
+      weights: [0.125, -0.25],
+    });
+    const lstm = prepareNamForUpload(lstmJson, 'lstm_nano.nam');
+    expect(lstm.archCode).toBe(2);
+    expect(lstm.bytes.length).toBe(32 + 2 * 4);
+    const lstmView = new DataView(lstm.bytes.buffer);
+    expect(lstmView.getUint32(8, true)).toBe(2); // LSTM
+    expect(lstmView.getUint32(20, true)).toBe(12); // hidden_size
+    expect(lstmView.getFloat32(32, true)).toBeCloseTo(0.125, 6);
   });
 
   it('validates 48 kHz mono .wav IR and flags 44.1 kHz / stereo', () => {

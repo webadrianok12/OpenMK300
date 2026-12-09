@@ -145,12 +145,17 @@ export function buildNamUploadMetaFrame(
   archCode: number,
   weightCount: number,
   totalBytes: number,
+  crc16?: number,
 ): Uint8Array {
-  const payload = new Uint8Array(9);
+  const hasCrc = typeof crc16 === 'number';
+  const payload = new Uint8Array(hasCrc ? 11 : 9);
   const view = new DataView(payload.buffer);
   payload[0] = archCode & 0xff; // 1 = WaveNet, 2 = LSTM
   view.setUint32(1, weightCount, true);
   view.setUint32(5, totalBytes, true);
+  if (hasCrc) {
+    view.setUint16(9, crc16 & 0xffff, true);
+  }
   return encodeSysExFrame(MsgType.NAM_UPLOAD_META, seq, payload);
 }
 

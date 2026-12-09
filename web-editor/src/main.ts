@@ -47,6 +47,7 @@ import {
   msgTypeName,
   parsePresetDumpDataPayload,
 } from './protocol/messages.ts';
+import { computeCrc16 } from './protocol/crc16.ts';
 import { decodeSysExFrame, encodeSysExFrame } from './protocol/sysex7bit.ts';
 import { MockTransport } from './transport/MockTransport.ts';
 import type {
@@ -348,10 +349,11 @@ async function uploadNamToDevice(): Promise<void> {
 
   try {
     const metaSeq = nextSeq();
+    const crc16 = computeCrc16(bytes);
     await sendFrameWithAck(
-      buildNamUploadMetaFrame(metaSeq, archCode, weightCount, bytes.length),
+      buildNamUploadMetaFrame(metaSeq, archCode, weightCount, bytes.length, crc16),
       metaSeq,
-      `NAM_UPLOAD_META(weights=${weightCount}, bytes=${bytes.length})`,
+      `NAM_UPLOAD_META(mknam, weights=${weightCount}, bytes=${bytes.length}, crc=0x${crc16.toString(16).padStart(4, '0')})`,
     );
 
     const startSeq = nextSeq();

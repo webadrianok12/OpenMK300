@@ -7,6 +7,7 @@
 #include "fw_audio.h"
 #include "fw_control.h"
 #include "fw_flash.h"
+#include "fw_hal.h"
 #include "fw_store.h"
 #include "fw_sysex.h"
 #include "fw_transport.h"
@@ -572,8 +573,46 @@ static void test_upload_without_flash_still_applies(void) {
                  k_dsp_nam_ref_weights[10] * 0.25f) < 1e-6f);
 }
 
+static bool hal_mock_true(void *ctx) {
+    (void)ctx;
+    return true;
+}
+
+static void test_hal_defaults_and_boot_protection(void) {
+    const FwHalStatus *st;
+    FwHalOps ops;
+
+    fw_hal_init();
+    st = fw_hal_get_status();
+    assert(!st->clocks_sdram_ready);
+    assert(!st->audio_hw_ready);
+    assert(!st->usb_midi_hw_ready);
+    assert(!st->flash_sfc_ready);
+    assert(st->boot_area_protected);
+    assert(st->flash_write_blocked);
+
+    /* Com flash_write_blocked == true, nenhuma escrita e permitida */
+    assert(!fw_hal_flash_write_allowed(FW_BOOT_PROTECTED_BASE, 16U));
+    assert(!fw_hal_flash_write_allowed(FW_VM_BASE_ADDR, 16U));
+    assert(!fw_hal_flash_write_allowed(FW_USR_BASE_ADDR, 16U));
+
+    /* Mesmo com HAL registrada, regiao de boot (0x0000..0x5FFF) e PRCT seguem bloqueadas */
+    ops.ctx = (void *)0;
+    ops.init_clocks_sdram = hal_mock_true;
+    ops.init_audio_48k = hal_mock_true;
+    ops.init_usb_midi = (bool (*)(void *))0;
+    ops.init_flash_sfc = hal_mock_true;
+    fw_hal_register(&ops);
+    st = fw_hal_get_status();
+    assert(st->clocks_sdram_ready && st->audio_hw_ready && !st->usb_midi_hw_ready && st->flash_sfc_ready);
+    assert(st->boot_area_protected && st->flash_write_blocked);
+    assert(!fw_hal_flash_write_allowed(0x00000000UL, 4096U));
+    assert(!fw_hal_flash_write_allowed(0x00005FFFUL, 2U));
+}
+
 int main(void) {
     test_crc_incremental();
+    test_hal_defaults_and_boot_protection();
     test_flash_guards_and_fallback();
     test_glob_roundtrip_ab_and_corruption();
     test_preset_roundtrip_and_apply();

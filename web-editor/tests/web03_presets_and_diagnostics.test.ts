@@ -17,6 +17,7 @@ import {
   MsgType,
   parsePresetDumpDataPayload,
 } from '../src/protocol/messages.ts';
+import { computeCrc16 } from '../src/protocol/crc16.ts';
 import { decodeSysExFrame, encodeSysExFrame } from '../src/protocol/sysex7bit.ts';
 import { MockTransport } from '../src/transport/MockTransport.ts';
 import { TransportManager } from '../src/transport/TransportManager.ts';
@@ -119,8 +120,16 @@ describe('Full Preset SysEx round-trip & Tone3000 transfer confirmation', () => 
       }),
       'bass_lstm_nano.nam',
     );
+    expect(String.fromCharCode(...nam.bytes.subarray(0, 4))).toBe('MKNM');
+    expect(nam.bytes.length).toBe(32 + 300 * 4);
     await mock.send(
-      buildNamUploadMetaFrame(1, nam.archCode, nam.weightCount, nam.bytes.length),
+      buildNamUploadMetaFrame(
+        1,
+        nam.archCode,
+        nam.weightCount,
+        nam.bytes.length,
+        computeCrc16(nam.bytes),
+      ),
     );
     for (const c of buildUploadChunkFrames(MsgType.NAM_UPLOAD_CHUNK, 2, nam.bytes, 128)) {
       await mock.send(c);

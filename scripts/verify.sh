@@ -86,7 +86,7 @@ if [[ "$DEMAND" == "FW-04" ]]; then
   gcc -std=c99 -O2 -Wdouble-promotion -Wall -Wextra -Werror -Ifw-mk300/include -Icore-dsp/include \
     fw-mk300/tests/test_fw_storage.c \
     fw-mk300/src/fw_sysex.c fw-mk300/src/fw_transport.c fw-mk300/src/fw_control.c fw-mk300/src/fw_audio.c \
-    fw-mk300/src/fw_flash.c fw-mk300/src/fw_store.c fw-mk300/src/fw_upload.c \
+    fw-mk300/src/fw_flash.c fw-mk300/src/fw_hal.c fw-mk300/src/fw_store.c fw-mk300/src/fw_upload.c \
     "${CORE_SRCS[@]}" -lm -o out/test_fw_storage
   timeout 120 ./out/test_fw_storage
   echo "[FW-04] Regressao: protocolo SysEx/cenas/telemetria (FW-03) e core-dsp..."
@@ -115,7 +115,7 @@ if [[ "$DEMAND" == "FW-05" ]]; then
   shopt -s nullglob
   CORE_SRCS=(core-dsp/src/*.c)
   shopt -u nullglob
-  FWSRC=(fw-mk300/src/fw_sysex.c fw-mk300/src/fw_transport.c fw-mk300/src/fw_control.c fw-mk300/src/fw_audio.c fw-mk300/src/fw_flash.c fw-mk300/src/fw_store.c fw-mk300/src/fw_upload.c)
+  FWSRC=(fw-mk300/src/fw_sysex.c fw-mk300/src/fw_transport.c fw-mk300/src/fw_control.c fw-mk300/src/fw_audio.c fw-mk300/src/fw_flash.c fw-mk300/src/fw_hal.c fw-mk300/src/fw_store.c fw-mk300/src/fw_upload.c)
   for t in test_fw_protocol test_fw_storage; do
     echo "[FW-05] Testes fw-mk300: $t"
     gcc -std=c99 -O2 -Wdouble-promotion -Wall -Wextra -Werror -Ifw-mk300/include -Icore-dsp/include \

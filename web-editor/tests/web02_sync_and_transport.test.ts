@@ -156,7 +156,8 @@ describe('Tone3000 IR resample & NAM chunked upload', () => {
     const prepared = prepareNamForUpload(namJson, 'test_nano.nam');
     expect(prepared.archCode).toBe(1);
     expect(prepared.weightCount).toBe(256);
-    expect(prepared.bytes.length).toBe(256 * 4);
+    expect(String.fromCharCode(...prepared.bytes.subarray(0, 4))).toBe('MKNM');
+    expect(prepared.bytes.length).toBe(32 + 4 + 2 * 4 + 256 * 4);
 
     const mock = new MockTransport();
     await mock.connect();
