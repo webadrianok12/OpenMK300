@@ -59,6 +59,8 @@ typedef struct {
 } FwSysExStreamParser;
 
 uint16_t fw_crc16_ccitt_false(const uint8_t *data, uint32_t len);
+/* Versao incremental: crc inicial 0xFFFF; encadeie o retorno como novo `crc`. */
+uint16_t fw_crc16_ccitt_false_update(uint16_t crc, const uint8_t *data, uint32_t len);
 
 uint32_t fw_sysex_pack7(const uint8_t *in8, uint32_t in_len, uint8_t *out7, uint32_t out_cap);
 FwSysExStatus fw_sysex_unpack7(const uint8_t *in7, uint32_t in_len, uint8_t *out8, uint32_t out_cap, uint32_t *out_len);

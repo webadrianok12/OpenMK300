@@ -1,8 +1,10 @@
 #include "fw_audio.h"
 #include "fw_control.h"
 #include "fw_transport.h"
+#include "fw_upload.h"
 
 static FwControlState g_ctrl;
+static FwGlobalConfig g_glob;
 
 static float read_f32_le(const uint8_t *p) {
     union {
@@ -220,6 +222,7 @@ void fw_control_init(void) {
         }
     }
 
+    fw_control_default_global(&g_glob);
     fw_audio_set_post_gain(1.0f);
 }
 
@@ -235,7 +238,7 @@ bool fw_control_select_scene(uint8_t scene_idx) {
 void fw_control_set_expr_pedal(float normalized_0_to_1) {
     float norm = dsp_clampf(dsp_sanitize(normalized_0_to_1), 0.0f, 1.0f);
     g_ctrl.expr_pedal_norm = norm;
-    fw_audio_set_post_gain(norm);
+    fw_audio_set_post_gain((g_glob.expr_invert != 0U) ? (1.0f - norm) : norm);
 }
 
 bool fw_control_set_slot_bypass(uint8_t slot_idx, bool bypassed) {
@@ -492,6 +495,19 @@ void fw_control_handle_frame(const FwSysExMessage *msg) {
             send_preset_dump(msg->seq);
             break;
 
+        case FW_MSG_NAM_UPLOAD_META:
+        case FW_MSG_IR_UPLOAD_META:
+        case FW_MSG_NAM_UPLOAD_CHUNK:
+        case FW_MSG_IR_UPLOAD_CHUNK: {
+            uint8_t err = 0U;
+            if (fw_upload_handle(msg, &err)) {
+                send_ack(msg->msg_type, msg->seq);
+            } else {
+                send_nack(msg->msg_type, msg->seq, err);
+            }
+            break;
+        }
+
         default:
             send_nack(msg->msg_type, msg->seq, 0xFEU);
             break;
@@ -500,6 +516,98 @@ void fw_control_handle_frame(const FwSysExMessage *msg) {
 
 void fw_control_poll(void) {
     fw_transport_poll(fw_control_handle_frame);
+    /* Aplicacao de modelos recebidos acontece aqui, fora do caminho process_block. */
+    fw_upload_apply_pending();
+}
+
+void fw_control_default_global(FwGlobalConfig *out) {
+    if (out == (FwGlobalConfig *)0) {
+        return;
+    }
+    out->last_preset = 0U;
+    out->last_scene = 0U;
+    out->expr_dest = (uint8_t)FW_EXPR_DEST_POST_VOLUME;
+    out->expr_invert = 0U;
+}
+
+void fw_control_get_global(FwGlobalConfig *out) {
+    if (out == (FwGlobalConfig *)0) {
+        return;
+    }
+    *out = g_glob;
+    out->last_scene = g_ctrl.active_scene;
+}
+
+bool fw_control_apply_global(const FwGlobalConfig *in) {
+    if (in == (const FwGlobalConfig *)0 || in->expr_dest != (uint8_t)FW_EXPR_DEST_POST_VOLUME ||
+        in->expr_invert > 1U || in->last_preset >= FW_PRESET_COUNT || in->last_scene >= FW_NUM_SCENES) {
+        return false;
+    }
+    g_glob = *in;
+    fw_control_set_expr_pedal(g_ctrl.expr_pedal_norm);
+    return true;
+}
+
+static void scene_copy(FwSceneSnapshot *dst, const FwSceneSnapshot *src) {
+    uint32_t s;
+    uint32_t k;
+    for (s = 0U; s < DSP_MAX_SLOTS; ++s) {
+        dst->bypassed[s] = src->bypassed[s];
+        dst->param_count[s] = src->param_count[s];
+        for (k = 0U; k < FW_MAX_SLOT_PARAMS; ++k) {
+            dst->params[s][k] = src->params[s][k];
+        }
+    }
+}
+
+void fw_control_capture_preset(FwPresetData *out) {
+    DspChain *chain = fw_audio_get_chain();
+    uint32_t s;
+    if (out == (FwPresetData *)0) {
+        return;
+    }
+    for (s = 0U; s < FW_PRESET_NAME_LEN; ++s) {
+        out->name[s] = '\0';
+    }
+    out->active_scene = g_ctrl.active_scene;
+    for (s = 0U; s < DSP_MAX_SLOTS; ++s) {
+        out->slot_type[s] = (uint8_t)chain->slots[s].type;
+        out->slot_lane[s] = g_ctrl.slot_lanes[s];
+    }
+    for (s = 0U; s < FW_NUM_SCENES; ++s) {
+        scene_copy(&out->scenes[s], &g_ctrl.scenes[s]);
+    }
+}
+
+bool fw_control_apply_preset(const FwPresetData *in) {
+    DspChain *chain = fw_audio_get_chain();
+    uint32_t s;
+    uint32_t sc;
+    if (in == (const FwPresetData *)0 || in->active_scene >= FW_NUM_SCENES) {
+        return false;
+    }
+    for (s = 0U; s < DSP_MAX_SLOTS; ++s) {
+        if (in->slot_type[s] > (uint8_t)DSP_SLOT_MERGE || in->slot_lane[s] > 2U) {
+            return false;
+        }
+    }
+    for (sc = 0U; sc < FW_NUM_SCENES; ++sc) {
+        for (s = 0U; s < DSP_MAX_SLOTS; ++s) {
+            if (in->scenes[sc].param_count[s] > FW_MAX_SLOT_PARAMS) {
+                return false;
+            }
+        }
+    }
+    for (s = 0U; s < DSP_MAX_SLOTS; ++s) {
+        if ((uint8_t)chain->slots[s].type != in->slot_type[s]) {
+            init_slot_defaults(&chain->slots[s], (DspSlotType)in->slot_type[s]);
+        }
+        g_ctrl.slot_lanes[s] = in->slot_lane[s];
+    }
+    for (sc = 0U; sc < FW_NUM_SCENES; ++sc) {
+        scene_copy(&g_ctrl.scenes[sc], &in->scenes[sc]);
+    }
+    return fw_control_select_scene(in->active_scene);
 }
 
 const FwControlState *fw_control_get_state(void) {

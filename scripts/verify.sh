@@ -65,12 +65,41 @@ if [[ "$DEMAND" == "FW-03" ]]; then
   gcc -std=c99 -O2 -Wdouble-promotion -Wall -Wextra -Werror -Ifw-mk300/include -Icore-dsp/include \
     fw-mk300/tests/test_fw_protocol.c \
     fw-mk300/src/fw_sysex.c fw-mk300/src/fw_transport.c fw-mk300/src/fw_control.c fw-mk300/src/fw_audio.c \
+    fw-mk300/src/fw_flash.c fw-mk300/src/fw_store.c fw-mk300/src/fw_upload.c \
     "${CORE_SRCS[@]}" -lm -o out/test_fw_protocol
   ./out/test_fw_protocol
   gcc -std=c99 -O2 -Wdouble-promotion -Wall -Wextra -Werror -Icore-dsp/include \
     core-dsp/tests/test_core_dsp.c "${CORE_SRCS[@]}" -o out/test_core_dsp
   ./out/test_core_dsp
   echo "=== PASS: FW-03 ==="
+  exit 0
+fi
+
+# Para FW-04, valida build pi32v2, persistencia em Flash (VM/USR), transferencia em blocos NAM/IR e regressao FW-03
+if [[ "$DEMAND" == "FW-04" ]]; then
+  echo "[FW-04] Compilando fw-mk300 (pi32v2 -mcpu=r3), auditando nm/FPU/footprint e empacotando offline..."
+  make -C fw-mk300 clean verify
+  echo "[FW-04] Rodando testes de persistencia Flash (CRC-16, A/B, fallback), META/CHUNK NAM/IR e limites..."
+  shopt -s nullglob
+  CORE_SRCS=(core-dsp/src/*.c)
+  shopt -u nullglob
+  gcc -std=c99 -O2 -Wdouble-promotion -Wall -Wextra -Werror -Ifw-mk300/include -Icore-dsp/include \
+    fw-mk300/tests/test_fw_storage.c \
+    fw-mk300/src/fw_sysex.c fw-mk300/src/fw_transport.c fw-mk300/src/fw_control.c fw-mk300/src/fw_audio.c \
+    fw-mk300/src/fw_flash.c fw-mk300/src/fw_store.c fw-mk300/src/fw_upload.c \
+    "${CORE_SRCS[@]}" -lm -o out/test_fw_storage
+  timeout 120 ./out/test_fw_storage
+  echo "[FW-04] Regressao: protocolo SysEx/cenas/telemetria (FW-03) e core-dsp..."
+  gcc -std=c99 -O2 -Wdouble-promotion -Wall -Wextra -Werror -Ifw-mk300/include -Icore-dsp/include \
+    fw-mk300/tests/test_fw_protocol.c \
+    fw-mk300/src/fw_sysex.c fw-mk300/src/fw_transport.c fw-mk300/src/fw_control.c fw-mk300/src/fw_audio.c \
+    fw-mk300/src/fw_flash.c fw-mk300/src/fw_store.c fw-mk300/src/fw_upload.c \
+    "${CORE_SRCS[@]}" -lm -o out/test_fw_protocol
+  timeout 120 ./out/test_fw_protocol
+  gcc -std=c99 -O2 -Wdouble-promotion -Wall -Wextra -Werror -Icore-dsp/include \
+    core-dsp/tests/test_core_dsp.c "${CORE_SRCS[@]}" -o out/test_core_dsp
+  timeout 120 ./out/test_core_dsp
+  echo "=== PASS: FW-04 ==="
   exit 0
 fi
 

@@ -1,7 +1,9 @@
 #include "fw_audio.h"
 #include "fw_config.h"
 #include "fw_control.h"
+#include "fw_store.h"
 #include "fw_transport.h"
+#include "fw_upload.h"
 
 static FwRuntimeInfo g_fw_info = {
     0x4D4B3330UL, /* "MK30" */
@@ -33,6 +35,10 @@ void fw_main(void) {
     fw_audio_init();
     fw_transport_init();
     fw_control_init();
+    fw_upload_init();
+    /* Sem backend de Flash registrado (driver SFC pendente de evidencia): padroes seguros. */
+    (void)fw_store_restore_boot();
+    (void)fw_upload_restore_from_flash();
 
     for (i = 0U; i < FW_AUDIO_BLOCK_FRAMES; ++i) {
         g_audio_block[i] = ((i & 1U) != 0U) ? 0.1f : -0.1f;

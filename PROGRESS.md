@@ -4,8 +4,8 @@
 
 ## Estado Atual
 - **Fase ativa:** Fase 3 — Firmware Customizado MK-300 (`fw-mk300/`)
-- **Última demanda concluída:** `FW-03` (parser SysEx 7-bit + CRC-16/CCITT-FALSE, transporte abstrato, 4 cenas, pedal de expressão pós-cadeia e telemetria do afinador)
-- **Bloqueios abertos:** Aguardando autorização explícita para iniciar `FW-04`; portão `[HITL]` `UI-01` e conferência humana de `WEB-01..WEB-03` pendentes
+- **Última demanda concluída:** `FW-04` (persistência Flash `VM`/`USR` abstrata com CRC-16 e A/B, presets/4 cenas/`GLOB`, recebimento META/CHUNK de `.mknam` e IR)
+- **Bloqueios abertos:** Aguardando autorização explícita para iniciar `FW-05` `[HITL]` (backend físico de Flash/SFC segue sem evidência — não implementado); portão `[HITL]` `UI-01` e conferência humana de `WEB-01..WEB-03` pendentes
 
 ## Log de Iterações
 ### [2026-12-08] `FW-03` — Iteração 1/6

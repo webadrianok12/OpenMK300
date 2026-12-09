@@ -1,7 +1,10 @@
 #include "fw_sysex.h"
 
 uint16_t fw_crc16_ccitt_false(const uint8_t *data, uint32_t len) {
-    uint16_t crc = 0xFFFFU;
+    return fw_crc16_ccitt_false_update(0xFFFFU, data, len);
+}
+
+uint16_t fw_crc16_ccitt_false_update(uint16_t crc, const uint8_t *data, uint32_t len) {
     uint32_t i;
     for (i = 0U; i < len; ++i) {
         uint8_t bit;
