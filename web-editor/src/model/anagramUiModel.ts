@@ -22,6 +22,13 @@ export const ANAGRAM_PALETTE = {
 
 export type AnagramViewMode = 'chain' | 'tuner';
 export type AnagramLane = 'MAIN' | 'A' | 'B';
+export type AnagramWindowKind = 'pair' | 'single-wide' | 'amp-cab-stack' | 'single';
+
+export interface AnagramFocusWindow {
+  windowIndex: number;
+  kind: AnagramWindowKind;
+  blocks: AnagramVisibleBlock[];
+}
 
 export interface AnagramTunerTelemetry {
   active: boolean;
@@ -68,11 +75,16 @@ export interface AnagramUiSnapshot {
   showVolumeIndicator: false;
   blocks: AnagramVisibleBlock[];
   flow: AnagramSignalFlow;
+  windows: AnagramFocusWindow[];
+  activeWindowIndex: number;
+  activeWindow: AnagramFocusWindow | null;
+  fs2Block: AnagramVisibleBlock | null;
+  fs3Block: AnagramVisibleBlock | null;
   selectedVisibleIndex: number;
   tuner: AnagramTunerView;
 }
 
-export type AnagramExampleId = 'linear_bass' | 'ab_split_bass';
+export type AnagramExampleId = 'linear_bass' | 'ab_split_bass' | 'synth_rig';
 
 export const ANAGRAM_TUNER_SAMPLES: Record<string, { label: string; telemetry: AnagramTunerTelemetry }> = {
   a1_in_tune: {
@@ -140,6 +152,57 @@ export function splitBlocksIntoTwoRows(blocks: AnagramVisibleBlock[]): {
   };
 }
 
+export function computeAdaptiveWindows(blocks: AnagramVisibleBlock[]): AnagramFocusWindow[] {
+  const windows: AnagramFocusWindow[] = [];
+  let i = 0;
+
+  while (i < blocks.length) {
+    const cur = blocks[i];
+    const next = i + 1 < blocks.length ? blocks[i + 1] : null;
+    const afterNext = i + 2 < blocks.length ? blocks[i + 2] : null;
+
+    if (cur.type === 'synth') {
+      windows.push({
+        windowIndex: windows.length,
+        kind: 'single-wide',
+        blocks: [cur],
+      });
+      i += 1;
+      continue;
+    }
+
+    if (cur.type === 'amp_nam' && next?.type === 'cab_ir') {
+      windows.push({
+        windowIndex: windows.length,
+        kind: 'amp-cab-stack',
+        blocks: [cur, next],
+      });
+      i += 2;
+      continue;
+    }
+
+    const nextStartsStack = next?.type === 'amp_nam' && afterNext?.type === 'cab_ir';
+    if (next && next.type !== 'synth' && !nextStartsStack) {
+      windows.push({
+        windowIndex: windows.length,
+        kind: 'pair',
+        blocks: [cur, next],
+      });
+      i += 2;
+      continue;
+    }
+
+    windows.push({
+      windowIndex: windows.length,
+      kind: 'single',
+      blocks: [cur],
+    });
+    i += 1;
+  }
+
+  return windows;
+}
+
 export function buildAnagramSnapshot(params: {
   view: AnagramViewMode;
   presetIndex: number;
@@ -147,6 +210,7 @@ export function buildAnagramSnapshot(params: {
   activeScene: number;
   slots: SlotState[];
   selectedVisibleIndex: number;
+  activeWindowIndex?: number;
   tuner: AnagramTunerTelemetry;
 }): AnagramUiSnapshot {
   const blocks: AnagramVisibleBlock[] = [];
@@ -207,9 +271,24 @@ export function buildAnagramSnapshot(params: {
     }
   });
 
+  const windows = computeAdaptiveWindows(blocks);
+  let activeWindowIdx = params.activeWindowIndex ?? 0;
+  if (windows.length === 0) {
+    activeWindowIdx = 0;
+  } else {
+    if (activeWindowIdx < 0) activeWindowIdx = 0;
+    if (activeWindowIdx >= windows.length) activeWindowIdx = windows.length - 1;
+  }
+
+  const activeWindow = windows[activeWindowIdx] ?? null;
   let selectedIdx = params.selectedVisibleIndex;
   if (blocks.length === 0) {
     selectedIdx = 0;
+  } else if (activeWindow && activeWindow.blocks.length > 0) {
+    selectedIdx = activeWindow.blocks[0].visibleIndex;
+    activeWindow.blocks.forEach((b) => {
+      b.selected = true;
+    });
   } else {
     if (selectedIdx < 0) selectedIdx = 0;
     if (selectedIdx >= blocks.length) selectedIdx = blocks.length - 1;
@@ -235,6 +314,11 @@ export function buildAnagramSnapshot(params: {
       laneBBlocks,
       postBlocks,
     },
+    windows,
+    activeWindowIndex: activeWindowIdx,
+    activeWindow,
+    fs2Block: activeWindow?.blocks[0] ?? null,
+    fs3Block: activeWindow?.blocks[1] ?? null,
     selectedVisibleIndex: selectedIdx,
     tuner: {
       active: params.tuner.active,
@@ -281,6 +365,17 @@ export function createAnagramExamplePreset(example: AnagramExampleId): {
       makeSlot('s3', 'cab_ir', false),
       makeSlot('s4', 'tuner', true),
       ...Array.from({ length: 11 }, (_, i) => makeSlot(`s${i + 5}`, 'empty', false)),
+    ];
+  } else if (example === 'synth_rig') {
+    presetName = 'Stage Bass Synth';
+    slots = [
+      makeSlot('s0', 'gate', false),
+      makeSlot('s1', 'comp', false),
+      makeSlot('s2', 'synth', false),
+      makeSlot('s3', 'amp_nam', false),
+      makeSlot('s4', 'cab_ir', false),
+      makeSlot('s5', 'tuner', true),
+      ...Array.from({ length: 10 }, (_, i) => makeSlot(`s${i + 6}`, 'empty', false)),
     ];
   } else {
     presetName = 'Stage A/B Split';

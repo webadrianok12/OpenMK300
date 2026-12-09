@@ -1,7 +1,6 @@
 import {
   ANAGRAM_TUNER_SAMPLES,
   buildAnagramSnapshot,
-  splitBlocksIntoTwoRows,
   type AnagramExampleId,
   type AnagramTunerTelemetry,
   type AnagramViewMode,
@@ -15,12 +14,14 @@ export interface AnagramPreviewCallbacks {
   onSelectScene: (sceneIndex: number) => void;
   onLoadExample: (example: AnagramExampleId) => void;
   onChangeView: (view: AnagramViewMode) => void;
-  onChangeSelectedVisible: (nextIdx: number) => void;
+  onChangeActiveWindow: (nextWindowIdx: number) => void;
   onSelectTunerSample: (sampleKey: string) => void;
 }
 
-function createBlockCard(
+function createFocusPedalCard(
   blk: AnagramVisibleBlock,
+  footLabel: 'FS2' | 'FS3',
+  layoutMode: 'normal' | 'wide' | 'stack',
   callbacks: AnagramPreviewCallbacks,
 ): HTMLButtonElement {
   const sizeClass =
@@ -36,51 +37,31 @@ function createBlockCard(
   card.type = 'button';
   card.className = [
     'anagram-pedal-btn',
+    'anagram-focus-pedal',
     sizeClass,
+    `mode-${layoutMode}`,
     blk.bypassed ? 'bypassed' : 'active',
-    blk.selected ? 'selected' : '',
     blk.lane === 'A' ? 'lane-a' : blk.lane === 'B' ? 'lane-b' : '',
   ]
     .filter(Boolean)
     .join(' ');
-  card.title = `${blk.label} (${blk.bypassed ? 'Bypassed' : 'Active'}) · Click to toggle`;
+  card.title = `${footLabel} · ${blk.label} (${blk.bypassed ? 'Bypassed' : 'Active'}) · Click to toggle`;
   card.setAttribute('aria-pressed', String(!blk.bypassed));
-  card.innerHTML = renderPedalSvg(blk.slot, blk.slotIndex, blk.lane !== 'MAIN');
+
+  const badge = document.createElement('span');
+  badge.className = `anagram-fs-badge ${blk.bypassed ? 'bypassed' : 'active'}`;
+  badge.textContent = blk.lane !== 'MAIN' ? `${footLabel} · ${blk.lane}` : footLabel;
+
+  const svgHost = document.createElement('span');
+  svgHost.className = 'anagram-pedal-svg-host';
+  svgHost.innerHTML = renderPedalSvg(blk.slot, blk.slotIndex, blk.lane !== 'MAIN');
+
+  card.append(badge, svgHost);
   card.addEventListener('click', () => {
-    callbacks.onChangeSelectedVisible(blk.visibleIndex);
     callbacks.onToggleBlockBypass(blk.slotIndex);
   });
 
   return card;
-}
-
-function createForkSvg(kind: 'split' | 'merge'): SVGSVGElement {
-  const ns = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(ns, 'svg');
-  svg.setAttribute('viewBox', '0 0 24 88');
-  svg.setAttribute('width', '24');
-  svg.setAttribute('height', '88');
-  svg.setAttribute('fill', 'none');
-  svg.classList.add('anagram-fork-svg');
-
-  const pathA = document.createElementNS(ns, 'path');
-  const pathB = document.createElementNS(ns, 'path');
-
-  if (kind === 'split') {
-    pathA.setAttribute('d', 'M0 44 C10 44, 12 20, 24 20');
-    pathB.setAttribute('d', 'M0 44 C10 44, 12 68, 24 68');
-  } else {
-    pathA.setAttribute('d', 'M0 20 C12 20, 14 44, 24 44');
-    pathB.setAttribute('d', 'M0 68 C12 68, 14 44, 24 44');
-  }
-
-  pathA.setAttribute('stroke', '#38BDF8');
-  pathA.setAttribute('stroke-width', '2');
-  pathB.setAttribute('stroke', '#F59E0B');
-  pathB.setAttribute('stroke-width', '2');
-
-  svg.append(pathA, pathB);
-  return svg;
 }
 
 export function renderAnagramPreviewPanel(params: {
@@ -89,7 +70,7 @@ export function renderAnagramPreviewPanel(params: {
   activeScene: number;
   slots: SlotState[];
   view: AnagramViewMode;
-  selectedVisibleIndex: number;
+  activeWindowIndex: number;
   tunerSampleKey: string;
   tunerTelemetry: AnagramTunerTelemetry;
   callbacks: AnagramPreviewCallbacks;
@@ -100,7 +81,8 @@ export function renderAnagramPreviewPanel(params: {
     presetName: params.presetName,
     activeScene: params.activeScene,
     slots: params.slots,
-    selectedVisibleIndex: params.selectedVisibleIndex,
+    selectedVisibleIndex: 0,
+    activeWindowIndex: params.activeWindowIndex,
     tuner: params.tunerTelemetry,
   });
 
@@ -113,7 +95,7 @@ export function renderAnagramPreviewPanel(params: {
 
   const title = document.createElement('div');
   title.className = 'anagram-toolbar-title';
-  title.textContent = 'MK-300 Stage Display (3.5" 480×320 · Anagram Minimalist · NO-GO)';
+  title.textContent = 'MK-300 Stage Display (3.5" 480×320 · 4-Footswitch Adaptive Window · NO-GO)';
 
   const exampleBtns = document.createElement('div');
   exampleBtns.className = 'anagram-toolbar-actions';
@@ -123,6 +105,12 @@ export function renderAnagramPreviewPanel(params: {
   linearBtn.className = 'ghost-btn mini-btn';
   linearBtn.textContent = 'Linear Rig';
   linearBtn.addEventListener('click', () => params.callbacks.onLoadExample('linear_bass'));
+
+  const synthBtn = document.createElement('button');
+  synthBtn.type = 'button';
+  synthBtn.className = 'ghost-btn mini-btn';
+  synthBtn.textContent = 'Synth + Amp/Cab';
+  synthBtn.addEventListener('click', () => params.callbacks.onLoadExample('synth_rig'));
 
   const splitBtn = document.createElement('button');
   splitBtn.type = 'button';
@@ -138,7 +126,7 @@ export function renderAnagramPreviewPanel(params: {
     params.callbacks.onChangeView(snap.view === 'tuner' ? 'chain' : 'tuner'),
   );
 
-  exampleBtns.append(linearBtn, splitBtn, tunerToggleBtn);
+  exampleBtns.append(linearBtn, synthBtn, splitBtn, tunerToggleBtn);
   topRow.append(title, exampleBtns);
 
   // Hardware Bezel Frame (3.5" 480x320 aspect ratio, zero volume indicator)
@@ -213,140 +201,117 @@ export function renderAnagramPreviewPanel(params: {
     const flowStage = document.createElement('div');
     flowStage.className = 'anagram-flow-stage';
 
-    if (snap.blocks.length === 0) {
+    if (!snap.activeWindow || snap.activeWindow.blocks.length === 0) {
       const emptyMsg = document.createElement('div');
       emptyMsg.className = 'anagram-empty-msg';
       emptyMsg.textContent = 'CHAIN EMPTY';
       flowStage.append(emptyMsg);
-    } else if (!snap.hasAbSplit) {
-      const { row1, row2 } = splitBlocksIntoTwoRows(snap.blocks);
-      const twoRowWrap = document.createElement('div');
-      twoRowWrap.className = 'anagram-two-row-wrap';
-
-      const lineRow1 = document.createElement('div');
-      lineRow1.className = 'anagram-signal-row anagram-row-large';
-      row1.forEach((blk) => lineRow1.append(createBlockCard(blk, params.callbacks)));
-      twoRowWrap.append(lineRow1);
-
-      if (row2.length > 0) {
-        const connector = document.createElement('div');
-        connector.className = 'anagram-row-connector';
-        connector.setAttribute('aria-hidden', 'true');
-
-        const lineRow2 = document.createElement('div');
-        lineRow2.className = 'anagram-signal-row anagram-row-large';
-        row2.forEach((blk) => lineRow2.append(createBlockCard(blk, params.callbacks)));
-        twoRowWrap.append(connector, lineRow2);
+    } else if (snap.activeWindow.kind === 'amp-cab-stack') {
+      const stack = document.createElement('div');
+      stack.className = 'anagram-amp-cab-stack';
+      const ampBlk = snap.activeWindow.blocks[0];
+      const cabBlk = snap.activeWindow.blocks[1];
+      stack.append(createFocusPedalCard(ampBlk, 'FS2', 'stack', params.callbacks));
+      if (cabBlk) {
+        stack.append(createFocusPedalCard(cabBlk, 'FS3', 'stack', params.callbacks));
       }
-
-      flowStage.append(twoRowWrap);
+      flowStage.append(stack);
+    } else if (snap.activeWindow.kind === 'single-wide') {
+      const wideRow = document.createElement('div');
+      wideRow.className = 'anagram-signal-row anagram-focus-row';
+      wideRow.append(
+        createFocusPedalCard(snap.activeWindow.blocks[0], 'FS2', 'wide', params.callbacks),
+      );
+      flowStage.append(wideRow);
     } else {
-      const twoRowWrap = document.createElement('div');
-      twoRowWrap.className = 'anagram-two-row-wrap';
-
-      const flowRow1 = document.createElement('div');
-      flowRow1.className = 'anagram-signal-row anagram-row-split';
-
-      if (snap.flow.preBlocks.length > 0) {
-        const preGroup = document.createElement('div');
-        preGroup.className = 'anagram-inline-group';
-        snap.flow.preBlocks.forEach((b) => preGroup.append(createBlockCard(b, params.callbacks)));
-        flowRow1.append(preGroup);
+      const pairRow = document.createElement('div');
+      pairRow.className = 'anagram-signal-row anagram-focus-row';
+      pairRow.append(
+        createFocusPedalCard(snap.activeWindow.blocks[0], 'FS2', 'normal', params.callbacks),
+      );
+      if (snap.activeWindow.blocks[1]) {
+        pairRow.append(
+          createFocusPedalCard(snap.activeWindow.blocks[1], 'FS3', 'normal', params.callbacks),
+        );
       }
-
-      flowRow1.append(createForkSvg('split'));
-
-      const parallelWrap = document.createElement('div');
-      parallelWrap.className = 'anagram-parallel-branches';
-
-      const rowA = document.createElement('div');
-      rowA.className = 'anagram-branch-row branch-a';
-      const tagA = document.createElement('span');
-      tagA.className = 'anagram-branch-tag a';
-      tagA.textContent = 'A';
-      rowA.append(tagA);
-      if (snap.flow.laneABlocks.length > 0) {
-        snap.flow.laneABlocks.forEach((b) => rowA.append(createBlockCard(b, params.callbacks)));
-      } else {
-        const thruA = document.createElement('span');
-        thruA.className = 'anagram-branch-thru';
-        thruA.textContent = 'DRY';
-        rowA.append(thruA);
-      }
-
-      const rowB = document.createElement('div');
-      rowB.className = 'anagram-branch-row branch-b';
-      const tagB = document.createElement('span');
-      tagB.className = 'anagram-branch-tag b';
-      tagB.textContent = 'B';
-      rowB.append(tagB);
-      if (snap.flow.laneBBlocks.length > 0) {
-        snap.flow.laneBBlocks.forEach((b) => rowB.append(createBlockCard(b, params.callbacks)));
-      } else {
-        const thruB = document.createElement('span');
-        thruB.className = 'anagram-branch-thru';
-        thruB.textContent = 'DRY';
-        rowB.append(thruB);
-      }
-
-      parallelWrap.append(rowA, rowB);
-      flowRow1.append(parallelWrap, createForkSvg('merge'));
-      twoRowWrap.append(flowRow1);
-
-      if (snap.flow.postBlocks.length > 0) {
-        const connector = document.createElement('div');
-        connector.className = 'anagram-row-connector';
-        connector.setAttribute('aria-hidden', 'true');
-
-        const flowRow2 = document.createElement('div');
-        flowRow2.className = 'anagram-signal-row anagram-row-large';
-        snap.flow.postBlocks.forEach((b) => flowRow2.append(createBlockCard(b, params.callbacks)));
-        twoRowWrap.append(connector, flowRow2);
-      }
-
-      flowStage.append(twoRowWrap);
+      flowStage.append(pairRow);
     }
 
     lcd.append(flowStage);
+
+    // Compact chain window indicator (e.g. [GATE·COMP] [SYNTH] [AMP+CAB])
+    if (snap.windows.length > 0) {
+      const navStrip = document.createElement('div');
+      navStrip.className = 'anagram-window-strip';
+      if (snap.hasAbSplit) {
+        const abTag = document.createElement('span');
+        abTag.className = 'anagram-ab-pill';
+        abTag.textContent = 'A/B';
+        navStrip.append(abTag);
+      }
+      snap.windows.forEach((win) => {
+        const pill = document.createElement('button');
+        pill.type = 'button';
+        pill.className = `anagram-win-pill ${win.windowIndex === snap.activeWindowIndex ? 'active' : ''}`;
+        pill.textContent = win.blocks.map((b) => b.label).join(win.kind === 'amp-cab-stack' ? '+' : '·');
+        pill.addEventListener('click', () => params.callbacks.onChangeActiveWindow(win.windowIndex));
+        navStrip.append(pill);
+      });
+      lcd.append(navStrip);
+    }
   }
 
-  // Stage navigation / footswitch controls aligned directly below the 480x320 LCD
-  const controls = document.createElement('div');
-  controls.className = 'anagram-stage-controls';
+  // 4-Footswitch hardware bar aligned directly below the 480x320 LCD
+  const fsBar = document.createElement('div');
+  fsBar.className = 'anagram-footswitch-bar';
 
-  const prevBtn = document.createElement('button');
-  prevBtn.type = 'button';
-  prevBtn.className = 'ghost-btn mini-btn';
-  prevBtn.textContent = '◀ Block';
-  prevBtn.disabled = snap.blocks.length === 0;
-  prevBtn.addEventListener('click', () => {
-    if (snap.blocks.length === 0) return;
-    const prev = (snap.selectedVisibleIndex - 1 + snap.blocks.length) % snap.blocks.length;
-    params.callbacks.onChangeSelectedVisible(prev);
+  const fs1Btn = document.createElement('button');
+  fs1Btn.type = 'button';
+  fs1Btn.className = 'anagram-fs-btn nav';
+  fs1Btn.textContent = 'FS1 · ◀';
+  fs1Btn.title = 'FS1: Previous chain window';
+  fs1Btn.disabled = snap.windows.length <= 1 || snap.view !== 'chain';
+  fs1Btn.addEventListener('click', () => {
+    if (snap.windows.length <= 1) return;
+    const prev = (snap.activeWindowIndex - 1 + snap.windows.length) % snap.windows.length;
+    params.callbacks.onChangeActiveWindow(prev);
   });
 
-  const nextBtn = document.createElement('button');
-  nextBtn.type = 'button';
-  nextBtn.className = 'ghost-btn mini-btn';
-  nextBtn.textContent = 'Block ▶';
-  nextBtn.disabled = snap.blocks.length === 0;
-  nextBtn.addEventListener('click', () => {
-    if (snap.blocks.length === 0) return;
-    const next = (snap.selectedVisibleIndex + 1) % snap.blocks.length;
-    params.callbacks.onChangeSelectedVisible(next);
+  const fs2Blk = snap.fs2Block;
+  const fs2Btn = document.createElement('button');
+  fs2Btn.type = 'button';
+  fs2Btn.className = `anagram-fs-btn toggle ${fs2Blk ? (fs2Blk.bypassed ? 'bypassed' : 'active') : ''}`;
+  fs2Btn.textContent = fs2Blk ? `FS2 · ${fs2Blk.label}` : 'FS2 · —';
+  fs2Btn.title = fs2Blk ? `FS2: Toggle ${fs2Blk.label} Active/Bypass` : 'FS2: Empty';
+  fs2Btn.disabled = !fs2Blk || snap.view !== 'chain';
+  fs2Btn.addEventListener('click', () => {
+    if (fs2Blk) params.callbacks.onToggleBlockBypass(fs2Blk.slotIndex);
   });
 
-  const toggleBypBtn = document.createElement('button');
-  toggleBypBtn.type = 'button';
-  toggleBypBtn.className = 'ghost-btn mini-btn';
-  toggleBypBtn.textContent = 'Toggle Active / Bypass';
-  toggleBypBtn.disabled = snap.blocks.length === 0 || snap.view !== 'chain';
-  toggleBypBtn.addEventListener('click', () => {
-    const blk = snap.blocks[snap.selectedVisibleIndex];
-    if (blk) params.callbacks.onToggleBlockBypass(blk.slotIndex);
+  const fs3Blk = snap.fs3Block;
+  const fs3Btn = document.createElement('button');
+  fs3Btn.type = 'button';
+  fs3Btn.className = `anagram-fs-btn toggle ${fs3Blk ? (fs3Blk.bypassed ? 'bypassed' : 'active') : ''}`;
+  fs3Btn.textContent = fs3Blk ? `FS3 · ${fs3Blk.label}` : 'FS3 · —';
+  fs3Btn.title = fs3Blk ? `FS3: Toggle ${fs3Blk.label} Active/Bypass` : 'FS3: Single-block window';
+  fs3Btn.disabled = !fs3Blk || snap.view !== 'chain';
+  fs3Btn.addEventListener('click', () => {
+    if (fs3Blk) params.callbacks.onToggleBlockBypass(fs3Blk.slotIndex);
   });
 
-  controls.append(prevBtn, nextBtn, toggleBypBtn);
+  const fs4Btn = document.createElement('button');
+  fs4Btn.type = 'button';
+  fs4Btn.className = 'anagram-fs-btn nav';
+  fs4Btn.textContent = 'FS4 · ▶';
+  fs4Btn.title = 'FS4: Next chain window';
+  fs4Btn.disabled = snap.windows.length <= 1 || snap.view !== 'chain';
+  fs4Btn.addEventListener('click', () => {
+    if (snap.windows.length <= 1) return;
+    const next = (snap.activeWindowIndex + 1) % snap.windows.length;
+    params.callbacks.onChangeActiveWindow(next);
+  });
+
+  fsBar.append(fs1Btn, fs2Btn, fs3Btn, fs4Btn);
 
   if (snap.view === 'tuner') {
     const sampleSel = document.createElement('select');
@@ -362,10 +327,10 @@ export function renderAnagramPreviewPanel(params: {
     sampleSel.addEventListener('change', () => {
       params.callbacks.onSelectTunerSample(sampleSel.value);
     });
-    controls.append(sampleSel);
+    fsBar.append(sampleSel);
   }
 
-  bezel.append(lcd, controls);
+  bezel.append(lcd, fsBar);
   panel.append(topRow, bezel);
   return panel;
 }

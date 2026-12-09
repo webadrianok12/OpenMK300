@@ -14,9 +14,15 @@
    - O afinador (`TUNER`) só aparece na visualização dedicada sob demanda (`FW_UI_VIEW_TUNER`).
    - Quando há divisão paralela `A/B`, ela é desenhada como **bifurcação visual real da linha de sinal** (trilha `A` paralela à trilha `B` entre linhas conectoras de entrada e soma), e não como blocos de texto `SPLIT` / `MERGE`.
 3. **Cards Minimalistas (Sem Texto `ON`/`BYP`) + Preset e Cena (`1` a `4`):**
-   - Cada card exibe ícone vetorial minimalista por tipo de efeito e nome curto em tipografia forte.
-   - O estado **ATIVO** vs. **BYPASS** é comunicado pela borda/LED de destaque (`#00E5A8`) e contraste/opacidade, sem textos redundantes `ON`/`BYP`.
+   - Cada card exibe o visual do bloco/pedal com estado **ATIVO** vs. **BYPASS** comunicado pela borda/LED de destaque (`#00E5A8`) e opacidade, sem textos redundantes `ON`/`BYP`.
    - O cabeçalho destaca o **Preset** (número + nome) e as cenas **`S1`..`S4`** integradas de forma limpa em moldura proporcional a `480×320`.
+4. **Mapeamento dos 4 Footswitches e Janela Adaptativa:**
+   - **Pontas (`FS1` / `FS4`):** navegam horizontalmente entre as janelas da cadeia exibida.
+   - **Meio (`FS2` / `FS3`):** alternam `Active / Bypass` dos blocos em foco na janela atual, com indicação explícita `FS2`/`FS3` no bloco correspondente.
+   - **Enquadramento por tipo/largura:**
+     - **Blocos compactos/padrão:** **2 blocos** lado a lado (`FS2` = esquerdo, `FS3` = direito).
+     - **Bloco longo (ex.: `Bass Synth`):** **1 bloco** em destaque para preservar legibilidade.
+     - **Combo `AMP` + `CAB`:** `AMP` posicionado em cima (`FS2`) e `CAB` embaixo (`FS3`).
 4. **Zero Indicador de Volume na Tela:**
    - **Proibido** exibir barra, medidor ou número de volume na tela da pedaleira.
    - O volume pós-cadeia é controlado exclusivamente pelo **pedal físico de expressão** (`fw_control_set_expr_pedal()`), mantendo a interface limpa.

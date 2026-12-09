@@ -1104,44 +1104,172 @@ input {
   transition: opacity 0.12s ease, filter 0.12s ease, transform 0.1s ease, box-shadow 0.12s ease;
 }
 
-.anagram-pedal-btn.size-pedal {
-  width: 56px;
-  height: 88px;
+.anagram-focus-row {
+  gap: 28px;
 }
 
-.anagram-pedal-btn.size-synth {
-  width: 72px;
-  height: 88px;
+.anagram-amp-cab-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  position: relative;
 }
 
-.anagram-pedal-btn.size-amp {
-  width: 96px;
-  height: 68px;
+.anagram-amp-cab-stack::before {
+  content: '';
+  position: absolute;
+  top: 16px;
+  bottom: 16px;
+  left: 50%;
+  width: 2px;
+  background: #2d3748;
+  transform: translateX(-50%);
+  z-index: 0;
 }
 
+.anagram-focus-pedal {
+  flex-direction: column;
+  gap: 4px;
+}
+
+.anagram-pedal-svg-host {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.anagram-fs-badge {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #161A22;
+  border: 1px solid #00E5A8;
+  color: #00E5A8;
+}
+
+.anagram-fs-badge.bypassed {
+  border-color: #2A313D;
+  color: #6E7787;
+}
+
+.anagram-focus-pedal.mode-normal.size-pedal .anagram-pedal-svg-host {
+  width: 82px;
+  height: 128px;
+}
+
+.anagram-focus-pedal.mode-normal.size-amp .anagram-pedal-svg-host {
+  width: 128px;
+  height: 92px;
+}
+
+.anagram-focus-pedal.mode-normal.size-cab .anagram-pedal-svg-host {
+  width: 98px;
+  height: 112px;
+}
+
+.anagram-focus-pedal.mode-wide.size-synth .anagram-pedal-svg-host {
+  width: 132px;
+  height: 150px;
+}
+
+.anagram-focus-pedal.mode-stack {
+  flex-direction: row;
+  gap: 10px;
+  align-items: center;
+}
+
+.anagram-focus-pedal.mode-stack.size-amp .anagram-pedal-svg-host {
+  width: 112px;
+  height: 78px;
+}
+
+.anagram-focus-pedal.mode-stack.size-cab .anagram-pedal-svg-host {
+  width: 82px;
+  height: 92px;
+}
+
+.anagram-pedal-btn.size-pedal,
+.anagram-pedal-btn.size-synth,
+.anagram-pedal-btn.size-amp,
 .anagram-pedal-btn.size-cab {
-  width: 74px;
-  height: 84px;
+  width: auto;
+  height: auto;
 }
 
-.anagram-row-split .anagram-pedal-btn.size-pedal {
-  width: 44px;
-  height: 68px;
+.anagram-window-strip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding-top: 2px;
 }
 
-.anagram-row-split .anagram-pedal-btn.size-synth {
-  width: 56px;
-  height: 68px;
+.anagram-ab-pill {
+  font-size: 10px;
+  font-weight: 800;
+  color: #38BDF8;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  border-radius: 4px;
+  padding: 2px 6px;
 }
 
-.anagram-row-split .anagram-pedal-btn.size-amp {
-  width: 72px;
-  height: 52px;
+.anagram-win-pill {
+  background: #141820;
+  color: #6E7787;
+  border: 1px solid #222936;
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
 }
 
-.anagram-row-split .anagram-pedal-btn.size-cab {
-  width: 56px;
-  height: 64px;
+.anagram-win-pill.active {
+  background: rgba(0, 229, 168, 0.14);
+  border-color: #00E5A8;
+  color: #F4F6FA;
+}
+
+.anagram-footswitch-bar {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.anagram-fs-btn {
+  background: #161A22;
+  color: #cbd5e1;
+  border: 1.5px solid #2A313D;
+  border-radius: 8px;
+  padding: 8px 6px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.anagram-fs-btn.toggle.active {
+  border-color: #00E5A8;
+  color: #00E5A8;
+  box-shadow: 0 0 10px rgba(0, 229, 168, 0.16);
+}
+
+.anagram-fs-btn.toggle.bypassed {
+  border-color: #2A313D;
+  color: #6E7787;
+}
+
+.anagram-fs-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 .anagram-pedal-btn svg {

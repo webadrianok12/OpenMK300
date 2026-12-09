@@ -1237,7 +1237,7 @@ function render(): void {
         activeScene: state.activeScene,
         slots: state.slots,
         view: state.anagramView,
-        selectedVisibleIndex: state.anagramSelectedVisible,
+        activeWindowIndex: state.anagramSelectedVisible,
         tunerSampleKey: state.anagramTunerSampleKey,
         tunerTelemetry: sampleEntry.telemetry,
         callbacks: {
@@ -1260,8 +1260,8 @@ function render(): void {
             state.anagramView = view;
             render();
           },
-          onChangeSelectedVisible: (nextIdx) => {
-            state.anagramSelectedVisible = nextIdx;
+          onChangeActiveWindow: (nextWindowIdx) => {
+            state.anagramSelectedVisible = nextWindowIdx;
             render();
           },
           onSelectTunerSample: (sampleKey) => {

@@ -26,6 +26,7 @@ Legenda: `[ ]` Pendente | `[~]` Em andamento | `[x]` Concluída | `[!]` Bloquead
 - [x] `UI-02b` Redesign visual fiel ao estilo **Darkglass Anagram** (`web-editor/` + alinhamento `docs/UI_ANAGRAM.md` e `fw-mk300/src/fw_ui.c`): fluxo de sinal real com bifurcação `A/B` entre linhas conectoras (omitindo `SPLIT`/`MERGE`/`TUNER` da cadeia principal), cards minimalistas com ícones vetoriais e LED/borda ativa sem texto `ON`/`BYP`, cabeçalho Preset + `S1..S4` e moldura `480×320` com controles alinhados abaixo da tela (zero volume)
 - [x] `UI-02c` Reutilização dos pedais/blocos SVG reais do editor web (`renderPedalSvg` de `pedalArtwork.ts`) na prévia estilo Anagram e remoção da barra de rolagem horizontal inferior (`overflow: hidden` dentro da moldura `480×320`)
 - [x] `UI-02d` Organização da cadeia em 2 linhas na prévia estilo Anagram (`splitBlocksIntoTwoRows` + conector contínuo entre linhas) com pedais, `AMP NAM` e `CAB` maiores e mais legíveis, mantendo bifurcação `A/B`, Preset + `S1..S4`, afinador sob demanda e zero indicador de volume/rolagem
+- [x] `UI-02e` Janela adaptativa para 4 footswitches (`FS1`/`FS4` navegam janelas, `FS2`/`FS3` alternam Active/Bypass dos blocos em foco) e enquadramento por largura/tipo (`pair` de 2 compactos, `single-wide` para `Bass Synth`, `amp-cab-stack` para `AMP` em cima + `CAB` embaixo) em `web-editor/` + `docs/UI_ANAGRAM.md`
 
 ## Fase 2.5 — Editor Web (Substituto do M-EFCS)
 - [x] `WEB-01` Bootstrap `web-editor/` + protocolo binário/SysEx 7-bit com CRC-16 + `MockTransport` (Spec: `specs/SPEC_WEB_EDITOR.md`)

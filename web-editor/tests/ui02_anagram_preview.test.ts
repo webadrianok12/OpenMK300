@@ -64,7 +64,7 @@ describe('UI-02b: Anagram Minimalist Signal-Flow UI Model', () => {
     expect(smallRow.row2.length).toBe(0);
   });
 
-  it('supports linear chain without A/B split and omits tuner from main chain', () => {
+  it('supports linear chain without A/B split and groups AMP+CAB into a stacked window', () => {
     const preset = createAnagramExamplePreset('linear_bass');
     const snap = buildAnagramSnapshot({
       view: 'chain',
@@ -72,19 +72,42 @@ describe('UI-02b: Anagram Minimalist Signal-Flow UI Model', () => {
       presetName: preset.presetName,
       activeScene: 3,
       slots: preset.slots,
-      selectedVisibleIndex: 99,
+      selectedVisibleIndex: 0,
+      activeWindowIndex: 99,
       tuner: ANAGRAM_TUNER_SAMPLES.silent.telemetry,
     });
 
     expect(snap.hasAbSplit).toBe(false);
     expect(snap.blocks.map((b) => b.label)).toEqual(['GATE', 'COMP', 'AMP', 'CAB']);
-    expect(snap.flow.preBlocks.map((b) => b.label)).toEqual(['GATE', 'COMP', 'AMP', 'CAB']);
-    expect(snap.flow.laneABlocks).toEqual([]);
-    expect(snap.flow.laneBBlocks).toEqual([]);
+    expect(snap.windows.length).toBe(2);
+    expect(snap.windows[0].kind).toBe('pair');
+    expect(snap.windows[0].blocks.map((b) => b.label)).toEqual(['GATE', 'COMP']);
+    expect(snap.windows[1].kind).toBe('amp-cab-stack');
+    expect(snap.windows[1].blocks.map((b) => b.label)).toEqual(['AMP', 'CAB']);
+    expect(snap.activeWindowIndex).toBe(1);
+    expect(snap.fs2Block?.label).toBe('AMP');
+    expect(snap.fs3Block?.label).toBe('CAB');
     expect(snap.sceneNumber).toBe(4);
-    expect(snap.selectedVisibleIndex).toBe(3);
-    expect(snap.blocks[3].selected).toBe(true);
     expect(snap.showVolumeIndicator).toBe(false);
+  });
+
+  it('frames wide Bass Synth block as single-wide window with FS2 focus', () => {
+    const preset = createAnagramExamplePreset('synth_rig');
+    const snap = buildAnagramSnapshot({
+      view: 'chain',
+      presetIndex: 0,
+      presetName: preset.presetName,
+      activeScene: 0,
+      slots: preset.slots,
+      selectedVisibleIndex: 0,
+      activeWindowIndex: 1,
+      tuner: ANAGRAM_TUNER_SAMPLES.silent.telemetry,
+    });
+
+    expect(snap.windows.map((w) => w.kind)).toEqual(['pair', 'single-wide', 'amp-cab-stack']);
+    expect(snap.activeWindow?.kind).toBe('single-wide');
+    expect(snap.fs2Block?.label).toBe('SYNTH');
+    expect(snap.fs3Block).toBeNull();
   });
 
   it('reflects Active vs Bypass toggling across Scenes 1..4', () => {
@@ -99,13 +122,15 @@ describe('UI-02b: Anagram Minimalist Signal-Flow UI Model', () => {
       activeScene: 1,
       slots: s2Slots,
       selectedVisibleIndex: 2,
+      activeWindowIndex: 1,
       tuner: ANAGRAM_TUNER_SAMPLES.a1_in_tune.telemetry,
     });
 
     expect(snapS2.sceneNumber).toBe(2);
-    expect(snapS2.blocks[2].label).toBe('AMP');
-    expect(snapS2.blocks[2].bypassed).toBe(true);
-    expect(snapS2.blocks[2].selected).toBe(true);
+    expect(snapS2.fs2Block?.label).toBe('AMP');
+    expect(snapS2.fs2Block?.bypassed).toBe(true);
+    expect(snapS2.fs3Block?.label).toBe('CAB');
+    expect(snapS2.fs3Block?.bypassed).toBe(false);
   });
 
   it('formats on-demand TUNER_TELEMETRY cleanly without polluting chain view', () => {
