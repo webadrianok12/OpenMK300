@@ -40,6 +40,8 @@ typedef struct {
 void fw_hal_init(void);
 void fw_hal_register(const FwHalOps *ops);
 const FwHalStatus *fw_hal_get_status(void);
+/* Apenas para testes unitarios/simulacao; em runtime permanece bloqueado (true). */
+void fw_hal_set_flash_write_blocked(bool blocked);
 
 /*
  * Verifica se um intervalo [addr, addr+len) pode receber escrita de persistencia:

@@ -129,30 +129,35 @@ def main() -> int:
           f"entry ELF 0x{e_entry:08x} != 0x{APP_ENTRY:08x}")
     check(SDRAM_BASE <= APP_ENTRY < SDRAM_BASE + 8 * 1024 * 1024 and len(app) < 8 * 1024 * 1024,
           "app cabe na janela SDRAM de 8 MiB", "app fora da janela SDRAM")
-    # 5. Reprodutibilidade
-    again = pk.add_fwsc_wrapper(pk.pack_ufw(app))
-    check(again == fwsc, "empacotamento deterministico (re-pack == .fwsc)", ".fwsc nao reproduzivel")
-
-    # 6. Comparacao com imagem oficial (somente leitura)
+    # 5. Comparacao e verificacao de boot preservado com imagem oficial (somente leitura)
     official_names: list[str] = []
+    official_boot: bytes | None = None
     op = Path(a.official)
     if op.exists():
         _, _, oents, oerr = parse_container(op.read_bytes(), True)
         official_names = [e["name"] for e in oents]
+        official_boot = pk.extract_official_boot_prefix(op)
         print(f"[INFO] imagem oficial: {len(oents)} entradas: {', '.join(official_names)}"
               + (f" (avisos: {oerr})" if oerr else ""))
+        if flash is not None:
+            check(flash[:BOOT_AREA_END] == official_boot,
+                  "regiao boot/config oficial (0x000000-0x005FFF) preservada byte a byte",
+                  "regiao boot/config oficial (0x000000-0x005FFF) difere do .fwsc oficial")
+
+    # 6. Reprodutibilidade
+    again = pk.add_fwsc_wrapper(pk.pack_ufw(app, boot_prefix=official_boot))
+    check(again == fwsc, "empacotamento deterministico (re-pack == .fwsc)", ".fwsc nao reproduzivel")
+
     custom_names = [e["name"] for e in ents]
     missing = [n for n in official_names if n not in custom_names]
 
     # 7. Prontidao para gravacao (NAO altera exit code)
     blockers = []
-    if not boot_present:
-        blockers.append("flash.bin custom nao contem uboot.boot/isd_config.ini/cfg_tool.bin em 0x0000-0x6000 "
-                        "(area do PRCT oficial); gravar como flash.bin completo apagaria o bootloader")
+    if not boot_present or (official_boot is not None and flash is not None and flash[:BOOT_AREA_END] != official_boot):
+        blockers.append("regiao boot/config oficial (0x000000-0x005FFF) ausente ou divergente")
     if missing:
         blockers.append("entradas do .fwsc oficial ausentes: " + ", ".join(missing))
-    blockers.append("startup minimo: sem init de clock/SDRAM/audio/USB-MIDI (sem evidencia de registradores); "
-                    "backend de Flash/SFC e transporte USB-MIDI nao implementados")
+    blockers.append("drivers fisicos pendentes (FW-08/FW-09: clock/SDRAM/audio/USB-MIDI e bitfields SFC)")
     print("\n=== READINESS (gravacao fisica) ===")
     print("NO-GO" if blockers else "GO")
     for b in blockers:

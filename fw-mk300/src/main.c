@@ -2,6 +2,7 @@
 #include "fw_config.h"
 #include "fw_control.h"
 #include "fw_hal.h"
+#include "fw_sfc.h"
 #include "fw_store.h"
 #include "fw_transport.h"
 #include "fw_upload.h"
@@ -34,6 +35,7 @@ void fw_main(void) {
     g_fw_info.fpu_sanity = fw_fpu_sanity_step(seed, 1.5f);
 
     fw_hal_init();
+    fw_sfc_init();
     fw_audio_init();
     fw_transport_init();
     fw_control_init();

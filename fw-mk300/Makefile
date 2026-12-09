@@ -49,8 +49,10 @@ $(ELF): $(OBJS) $(LD_SCRIPT)
 $(BIN): $(ELF)
 	$(LD) -nostdlib --oformat binary -T $(LD_SCRIPT) $(OBJS) -o $@
 
-$(FWSC): $(BIN) tools/pack_fwsc.py
-	$(PYTHON) tools/pack_fwsc.py --app-bin $(BIN) --out-ufw $(UFW) --out-fwsc $(FWSC) --verify
+BASE_FWSC := $(ROOT_DIR)/firmware_dump/MK300.fwsc
+
+$(FWSC): $(BIN) tools/pack_fwsc.py $(BASE_FWSC)
+	$(PYTHON) tools/pack_fwsc.py --app-bin $(BIN) --base-fwsc $(BASE_FWSC) --out-ufw $(UFW) --out-fwsc $(FWSC) --verify
 
 audit: $(ELF) $(BIN)
 	@echo "[FW] Auditando simbolos ELF pi32v2..."

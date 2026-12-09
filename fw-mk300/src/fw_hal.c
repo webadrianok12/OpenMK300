@@ -52,6 +52,10 @@ const FwHalStatus *fw_hal_get_status(void) {
     return &g_hal_status;
 }
 
+void fw_hal_set_flash_write_blocked(bool blocked) {
+    g_hal_status.flash_write_blocked = blocked;
+}
+
 bool fw_hal_flash_write_allowed(uint32_t addr, uint32_t len) {
     uint64_t end;
     if (len == 0U || g_hal_status.flash_write_blocked || !g_hal_status.boot_area_protected) {

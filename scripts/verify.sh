@@ -86,7 +86,7 @@ if [[ "$DEMAND" == "FW-04" ]]; then
   gcc -std=c99 -O2 -Wdouble-promotion -Wall -Wextra -Werror -Ifw-mk300/include -Icore-dsp/include \
     fw-mk300/tests/test_fw_storage.c \
     fw-mk300/src/fw_sysex.c fw-mk300/src/fw_transport.c fw-mk300/src/fw_control.c fw-mk300/src/fw_audio.c \
-    fw-mk300/src/fw_flash.c fw-mk300/src/fw_hal.c fw-mk300/src/fw_store.c fw-mk300/src/fw_upload.c \
+    fw-mk300/src/fw_flash.c fw-mk300/src/fw_hal.c fw-mk300/src/fw_sfc.c fw-mk300/src/fw_store.c fw-mk300/src/fw_upload.c \
     "${CORE_SRCS[@]}" -lm -o out/test_fw_storage
   timeout 120 ./out/test_fw_storage
   echo "[FW-04] Regressao: protocolo SysEx/cenas/telemetria (FW-03) e core-dsp..."
@@ -115,7 +115,7 @@ if [[ "$DEMAND" == "FW-05" ]]; then
   shopt -s nullglob
   CORE_SRCS=(core-dsp/src/*.c)
   shopt -u nullglob
-  FWSRC=(fw-mk300/src/fw_sysex.c fw-mk300/src/fw_transport.c fw-mk300/src/fw_control.c fw-mk300/src/fw_audio.c fw-mk300/src/fw_flash.c fw-mk300/src/fw_hal.c fw-mk300/src/fw_store.c fw-mk300/src/fw_upload.c)
+  FWSRC=(fw-mk300/src/fw_sysex.c fw-mk300/src/fw_transport.c fw-mk300/src/fw_control.c fw-mk300/src/fw_audio.c fw-mk300/src/fw_flash.c fw-mk300/src/fw_hal.c fw-mk300/src/fw_sfc.c fw-mk300/src/fw_store.c fw-mk300/src/fw_upload.c)
   for t in test_fw_protocol test_fw_storage; do
     echo "[FW-05] Testes fw-mk300: $t"
     gcc -std=c99 -O2 -Wdouble-promotion -Wall -Wextra -Werror -Ifw-mk300/include -Icore-dsp/include \
@@ -129,6 +129,32 @@ if [[ "$DEMAND" == "FW-05" ]]; then
   echo "[FW-05] Testes web-editor (vitest)..."
   (cd web-editor && timeout 300 npx vitest run)
   echo "=== PASS: FW-05 (validacao offline; NENHUMA gravacao realizada; gravacao fisica = NO-GO ate decisao humana) ==="
+  exit 0
+fi
+
+# Para FW-07, valida empacotamento preservando boot oficial (0x000000-0x005FFF) e camada SFC VM/USR
+if [[ "$DEMAND" == "FW-07" ]]; then
+  echo "[FW-07] Build limpo pi32v2 + empacotamento com preservacao de boot oficial (0x000000-0x005FFF)..."
+  make -C fw-mk300 clean verify
+  echo "[FW-07] Validando integridade byte a byte do boot oficial e CRCs..."
+  "$PYTHON_BIN" fw-mk300/tools/validate_image.py \
+    --fwsc out/fw-mk300/mk300_custom.fwsc --ufw out/fw-mk300/mk300_custom.ufw \
+    --app-bin out/fw-mk300/app.bin --elf out/fw-mk300/mk300_fw.elf --json out/fw07_image_report.json
+  shopt -s nullglob
+  CORE_SRCS=(core-dsp/src/*.c)
+  shopt -u nullglob
+  FWSRC=(fw-mk300/src/fw_sysex.c fw-mk300/src/fw_transport.c fw-mk300/src/fw_control.c fw-mk300/src/fw_audio.c fw-mk300/src/fw_flash.c fw-mk300/src/fw_hal.c fw-mk300/src/fw_sfc.c fw-mk300/src/fw_store.c fw-mk300/src/fw_upload.c)
+  for t in test_fw_storage test_fw_protocol; do
+    echo "[FW-07] Testes fw-mk300: $t"
+    gcc -std=c99 -O2 -Wdouble-promotion -Wall -Wextra -Werror -Ifw-mk300/include -Icore-dsp/include \
+      "fw-mk300/tests/$t.c" "${FWSRC[@]}" "${CORE_SRCS[@]}" -lm -o "out/$t"
+    timeout 120 "./out/$t"
+  done
+  echo "[FW-07] Regressao core-dsp..."
+  gcc -std=c99 -O2 -Wdouble-promotion -Wall -Wextra -Werror -Icore-dsp/include \
+    core-dsp/tests/test_core_dsp.c "${CORE_SRCS[@]}" -o out/test_core_dsp
+  timeout 120 ./out/test_core_dsp
+  echo "=== PASS: FW-07 ==="
   exit 0
 fi
 

@@ -68,13 +68,42 @@ def make_syd_entry(name: str, addr: int, length: int, dcrc: int) -> bytes:
     return bytes(raw)
 
 
-def build_flash_bin(app_bin: bytes) -> bytes:
+def extract_official_boot_prefix(fwsc_path: Path) -> bytes:
+    """Extract 0x000000..0x005FFF (uboot.boot + isd_config.ini) from official .fwsc."""
+    ufw = strip_fwsc_wrapper(fwsc_path.read_bytes())
+    s80 = jl_lfsr(0xFFFF, 80)
+    h0 = bytes(a ^ b for a, b in zip(ufw[:64], s80[:64]))
+    hdr_crc, _, hdr_flen, hdr_fcnt, _, _ = struct.unpack_from("<HHIHHI", h0, 0)
+    if hdr_crc != crc16_xmodem(h0[2:64]) or len(ufw) != hdr_flen:
+        raise ValueError(f"Base .fwsc header CRC/length invalid: {fwsc_path}")
+    for idx in range(hdr_fcnt):
+        off = 64 + idx * 80
+        ent = bytes(a ^ b for a, b in zip(ufw[off : off + 80], s80))
+        _, _, ecrc, eaddr, elen, _, _, eenc_len = struct.unpack_from("<HHIIIIII", ent, 0)
+        name = ent[64:80].split(b"\x00", 1)[0].decode("ascii", "replace")
+        if name == "flash.bin":
+            raw_p = ufw[eaddr : eaddr + elen]
+            dec_p = xor_jl_addr(raw_p, eaddr) if eenc_len > 0 else raw_p
+            if crc16_xmodem(dec_p) != ecrc:
+                raise ValueError("Base .fwsc flash.bin CRC mismatch")
+            if len(dec_p) < APP_AREA_HEAD_OFF:
+                raise ValueError("Base .fwsc flash.bin smaller than 0x6000")
+            return dec_p[:APP_AREA_HEAD_OFF]
+    raise ValueError(f"flash.bin not found in {fwsc_path}")
+
+
+def build_flash_bin(app_bin: bytes, boot_prefix: bytes | None = None) -> bytes:
     flash_len = align_up(APP_BIN_FLASH_OFF + len(app_bin), SECTOR_ALIGN)
     flash = bytearray(b"\xff" * flash_len)
 
-    # Identificacao basica no cabecalho de flash.bin
-    flash[0:16] = b"\x00" * 16
-    flash[16:32] = b"AC792N_CUSTOM\x00\x00\x00"
+    if boot_prefix is not None:
+        if len(boot_prefix) != APP_AREA_HEAD_OFF:
+            raise ValueError(f"boot_prefix must be {APP_AREA_HEAD_OFF} B, got {len(boot_prefix)}")
+        flash[0:APP_AREA_HEAD_OFF] = boot_prefix
+    else:
+        # Fallback minimo apenas quando nao ha imagem base
+        flash[0:16] = b"\x00" * 16
+        flash[16:32] = b"AC792N_CUSTOM\x00\x00\x00"
 
     app_crc = crc16_xmodem(app_bin)
     # Diretorio app_area_head em +0x6000 (ofuscado com seed ((off-0x6000)>>2)^0x980F)
@@ -124,8 +153,8 @@ def strip_fwsc_wrapper(raw: bytes) -> bytes:
     return bytes(out)
 
 
-def pack_ufw(app_bin: bytes) -> bytes:
-    flash_bin = build_flash_bin(app_bin)
+def pack_ufw(app_bin: bytes, boot_prefix: bytes | None = None) -> bytes:
+    flash_bin = build_flash_bin(app_bin, boot_prefix=boot_prefix)
     tail_bin = build_tail_bin()
 
     entries_spec = [
@@ -178,7 +207,11 @@ def pack_ufw(app_bin: bytes) -> bytes:
     return bytes(ufw)
 
 
-def verify_fwsc_roundtrip(fwsc_bytes: bytes, expected_app_bin: bytes) -> dict[str, str | int]:
+def verify_fwsc_roundtrip(
+    fwsc_bytes: bytes,
+    expected_app_bin: bytes,
+    expected_boot_prefix: bytes | None = None,
+) -> dict[str, str | int]:
     ufw = strip_fwsc_wrapper(fwsc_bytes)
     s80 = jl_lfsr(0xFFFF, 80)
     h0 = bytes(a ^ b for a, b in zip(ufw[:64], s80[:64]))
@@ -208,6 +241,8 @@ def verify_fwsc_roundtrip(fwsc_bytes: bytes, expected_app_bin: bytes) -> dict[st
 
     if flash_payload is None:
         raise ValueError("flash.bin missing in JLUFW container")
+    if expected_boot_prefix is not None and flash_payload[:APP_AREA_HEAD_OFF] != expected_boot_prefix:
+        raise ValueError("Protected boot/config region (0x000000..0x005FFF) was altered")
 
     s_head1 = jl_lfsr((((0x0020) >> 2) & 0xFFFF) ^ 0x980F, 32)
     app_ent = bytes(a ^ b for a, b in zip(flash_payload[APP_AREA_HEAD_OFF + 32 : APP_AREA_HEAD_OFF + 64], s_head1))
@@ -239,8 +274,17 @@ def main() -> int:
     parser.add_argument("--app-bin", required=True, help="Path to flat app.bin")
     parser.add_argument("--out-ufw", required=True, help="Output stripped .ufw path")
     parser.add_argument("--out-fwsc", required=True, help="Output .fwsc path")
+    parser.add_argument(
+        "--base-fwsc",
+        default="",
+        help="Official .fwsc to preserve boot/config region (0x000000..0x005FFF)",
+    )
     parser.add_argument("--verify", action="store_true", help="Run round-trip CRC/content verification")
     args = parser.parse_args()
+
+    boot_prefix: bytes | None = None
+    if args.base_fwsc:
+        boot_prefix = extract_official_boot_prefix(Path(args.base_fwsc))
 
     app_path = Path(args.app_bin)
     app_bin = app_path.read_bytes()
@@ -254,7 +298,7 @@ def main() -> int:
         )
         return 1
 
-    ufw = pack_ufw(app_bin)
+    ufw = pack_ufw(app_bin, boot_prefix=boot_prefix)
     fwsc = add_fwsc_wrapper(ufw)
 
     out_ufw = Path(args.out_ufw)
@@ -265,9 +309,10 @@ def main() -> int:
     out_fwsc.write_bytes(fwsc)
 
     if args.verify:
-        info = verify_fwsc_roundtrip(fwsc, app_bin)
+        info = verify_fwsc_roundtrip(fwsc, app_bin, expected_boot_prefix=boot_prefix)
+        boot_tag = "boot=preserved(0x0000-0x5FFF)" if boot_prefix is not None else "boot=stub"
         print(
-            f"[PACK-FWSC] OK chip={info['chip']} app={info['app_bytes']}B "
+            f"[PACK-FWSC] OK chip={info['chip']} {boot_tag} app={info['app_bytes']}B "
             f"crc={info['app_crc']} ufw={info['ufw_bytes']}B fwsc={info['fwsc_bytes']}B "
             f"sha256={info['fwsc_sha256'][:16]}..."
         )

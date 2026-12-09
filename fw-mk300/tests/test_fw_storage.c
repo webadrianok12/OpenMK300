@@ -8,6 +8,7 @@
 #include "fw_control.h"
 #include "fw_flash.h"
 #include "fw_hal.h"
+#include "fw_sfc.h"
 #include "fw_store.h"
 #include "fw_sysex.h"
 #include "fw_transport.h"
@@ -610,9 +611,92 @@ static void test_hal_defaults_and_boot_protection(void) {
     assert(!fw_hal_flash_write_allowed(0x00005FFFUL, 2U));
 }
 
+static bool sfc_sim_page_program(void *ctx, uint32_t addr, const uint8_t *src, uint32_t len) {
+    assert(len > 0U && len <= FW_SFC_PAGE_BYTES);
+    assert((addr / FW_SFC_PAGE_BYTES) == ((addr + len - 1U) / FW_SFC_PAGE_BYTES));
+    return sim_program(ctx, addr, src, len);
+}
+
+static bool sfc_sim_erase_cmd(void *ctx, uint8_t cmd, uint32_t addr) {
+    (void)ctx;
+    if (cmd == FW_SFC_CMD_PAGE_ERASE) {
+        assert((addr % FW_SFC_PAGE_BYTES) == 0U);
+        memset(&g_flash[addr], 0xFF, FW_SFC_PAGE_BYTES);
+        return true;
+    }
+    if (cmd == FW_SFC_CMD_SECTOR_ERASE) {
+        return sim_erase(ctx, addr);
+    }
+    return false;
+}
+
+static void test_sfc_geometry_and_adapter(void) {
+    FwSfcBusOps bus;
+    FwFlashOps fops;
+    uint8_t data[150];
+    uint8_t readback[150];
+    FwGlobalConfig g, r;
+    uint32_t i;
+
+    assert(FW_VM_SECTORS == 84U);
+    assert(FW_USR_SECTORS == 699U);
+
+    memset(g_flash, 0xFF, sizeof(g_flash));
+    fw_hal_init();
+    fw_sfc_init();
+    assert(!fw_sfc_available());
+
+    bus.ctx = (void *)0;
+    bus.mmio_base = FW_SFC_MMIO_BASE_0;
+    bus.read_bytes = sim_read;
+    bus.page_program = sfc_sim_page_program;
+    bus.erase_cmd = sfc_sim_erase_cmd;
+    fw_sfc_register_bus(&bus);
+    assert(fw_sfc_available());
+
+    for (i = 0U; i < sizeof(data); ++i) {
+        data[i] = (uint8_t)(i ^ 0x5AU);
+    }
+
+    /* Bloqueio fisico ativo por padrao: escrita/erase em VM/USR sao rejeitados */
+    assert(!fw_sfc_erase_range(FW_VM_BASE_ADDR, FW_SFC_SECTOR_BYTES));
+    assert(!fw_sfc_program(FW_VM_BASE_ADDR, data, sizeof(data)));
+
+    /* Desbloqueado em simulacao: 0x0000..0x5FFF, PRCT e key_mac continuam protegidos */
+    fw_hal_set_flash_write_blocked(false);
+    assert(!fw_sfc_erase_range(0x00000000UL, FW_SFC_SECTOR_BYTES));
+    assert(!fw_sfc_program(0x00005FF0UL, data, 32U));
+    assert(!fw_sfc_erase_range(0x00006000UL, FW_SFC_SECTOR_BYTES));
+    assert(!fw_sfc_erase_range(0x007FF000UL, FW_SFC_SECTOR_BYTES));
+    assert(!fw_sfc_erase_range(FW_VM_BASE_ADDR + 1U, FW_SFC_PAGE_BYTES)); /* desalinhado */
+
+    /* Escrita cruzando fronteira de pagina (200..349): 2 page_program (56 B + 94 B) */
+    assert(fw_sfc_program(FW_VM_BASE_ADDR + 200U, data, (uint32_t)sizeof(data)));
+    assert(fw_sfc_get_stats()->pages_programmed == 2U);
+    assert(fw_sfc_read(FW_VM_BASE_ADDR + 200U, readback, (uint32_t)sizeof(readback)));
+    assert(memcmp(data, readback, sizeof(data)) == 0);
+
+    /* Apagamento hibrido 0x81 (256 B) + 0x20 (4096 B) como ota_erase */
+    assert(fw_sfc_erase_range(FW_VM_BASE_ADDR + 3584U, 512U + 4096U));
+    assert(fw_sfc_get_stats()->page_erases_0x81 == 2U);
+    assert(fw_sfc_get_stats()->sector_erases_0x20 == 1U);
+
+    /* Adaptador FwSfc -> FwFlashOps -> fw_store */
+    memset(g_flash, 0xFF, sizeof(g_flash));
+    fw_sfc_as_flash_ops(&fops);
+    fw_flash_register(&fops);
+    g.last_preset = 3U; g.last_scene = 1U; g.expr_dest = FW_EXPR_DEST_POST_VOLUME; g.expr_invert = 0U;
+    assert(fw_store_save_glob(&g) == FW_STORE_OK);
+    assert(fw_store_load_glob(&r) == FW_STORE_OK);
+    assert(r.last_preset == 3U && r.last_scene == 1U);
+    fw_flash_unregister();
+    fw_hal_set_flash_write_blocked(true);
+}
+
 int main(void) {
     test_crc_incremental();
     test_hal_defaults_and_boot_protection();
+    test_sfc_geometry_and_adapter();
     test_flash_guards_and_fallback();
     test_glob_roundtrip_ab_and_corruption();
     test_preset_roundtrip_and_apply();

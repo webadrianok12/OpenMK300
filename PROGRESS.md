@@ -4,10 +4,15 @@
 
 ## Estado Atual
 - **Fase ativa:** Fase 3 — Firmware Customizado MK-300 (`fw-mk300/`)
-- **Última demanda concluída:** `FW-06` (descoberta *read-only* de SFC, startup/áudio 48 kHz e USB-MIDI `Sinco-Midi` para `FW-07..FW-09`, consolidada em `docs/FW_DRIVER_DISCOVERY.md`; gravação física permanece `NO-GO`)
-- **Bloqueios abertos:** **Gravação física `NO-GO`** (sem confirmação humana e sem abrir a carcaça): bitfields completos de `SFC`/`ALNK`/`AUDIO_ADC`/`AUDIO_DAC`/USB EP Bulk e pinos/canais `GPADC` seguem classificados como `ASSUMPTION / OPEN` em `docs/FW_DRIVER_DISCOVERY.md`; aguardando autorização para `FW-07`; portão `[HITL]` `UI-01` e conferência humana de `WEB-01..WEB-03` pendentes
+- **Última demanda concluída:** `FW-07` (camada SFC `VM`/`USR` alinhada a `256 B`/`4096 B` com MMIOs isolados e bloqueio físico ativo + empacotamento `.fwsc` preservando `0x000000–0x005FFF` oficial; gravação física permanece `NO-GO`)
+- **Bloqueios abertos:** **Gravação física `NO-GO`** (sem confirmação humana e sem abrir a carcaça): bitfields exatos de `SFC` (`0x00FE0200`/`0x00FE0404`) e drivers `FW-08`/`FW-09` (`clock`/`SDRAM`/`ALNK`/`AUDIO_ADC`/`AUDIO_DAC`/USB-MIDI) pendentes; aguardando autorização para `FW-08`; portão `[HITL]` `UI-01` e conferência humana de `WEB-01..WEB-03` pendentes
 
 ## Log de Iterações
+### [2026-12-08] `FW-07` — Iteração 1/6
+- **Hipótese / Ação:** (1) `fw-mk300/tools/pack_fwsc.py` e `fw-mk300/Makefile` atualizados (`--base-fwsc firmware_dump/MK300.fwsc`) para extrair e preservar byte a byte `0x000000–0x005FFF` (`uboot.boot` + `isd_config.ini`), regenerando apenas `SYD` (`0x006000`) e `app.bin` (`0x006120+`); `fw-mk300/tools/validate_image.py` passou a validar a igualdade byte a byte dessa região protegida. (2) Criada camada SFC `fw-mk300/include/fw_sfc.h` e `fw-mk300/src/fw_sfc.c` (`256 B` página / `0x81`, `4096 B` setor / `0x20`, limites `VM` `84×4096 B` e `USR` `699×4096 B`, MMIOs `0x00FE0200`/`0x00FE0224`/`0x00FE0404` isolados em `FwSfcBusOps`, adaptador `fw_sfc_as_flash_ops` e bloqueio físico `flash_write_blocked=true` ativo por padrão). (3) Testes adicionados em `fw-mk300/tests/test_fw_storage.c` e alvo `FW-07` em `scripts/verify.sh`. `core-dsp/` intacto; nenhuma gravação em hardware.
+- **Comando de verificação:** `./scripts/verify.sh FW-07`
+- **Resultado:** PASS (`exit 0`; `app.bin` `47.368 B` `crc=0x3cad`; `.fwsc` `74.260 B` `sha256=5a692923…d909`, `0x000000–0x005FFF` preservado byte a byte e re-pack determinístico; `nm` 0 símbolos proibidos/indefinidos, FPU HW `(f)` ativa; `test_fw_storage`, `test_fw_protocol`, `core-dsp` PASS; readiness física = `NO-GO`).
+- **Próximo passo:** **PARAR** antes de `FW-08` conforme escopo travado de `FW-07`.
 ### [2026-12-08] `FW-06` — Iteração 1/6
 - **Hipótese / Ação:** Análise estática 100% *read-only* sobre `00_flash.bin`, `app.bin` e `usb_hid_ota.bin` via Python e disassembly `pi32v2` (`objdump -d -mcpu=r3`), consolidada em `docs/FW_DRIVER_DISCOVERY.md` e `docs/HARDWARE.md` (classificando `CONFIRMED` vs `ASSUMPTION / OPEN`). `core-dsp/` intacto; nenhuma gravação ou I/O de hardware executada.
 - **Evidências principais (`CONFIRMED`):**
