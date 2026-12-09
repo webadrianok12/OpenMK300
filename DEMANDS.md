@@ -7,7 +7,7 @@ Legenda: `[ ]` Pendente | `[~]` Em andamento | `[x]` Concluída | `[!]` Bloquead
 - [x] `HW-01b` Análise estrutural e desempacotamento 100% *read-only* do container `JLUFW` em `firmware_dump/MK300.fwsc` (`scripts/unpack_jlufw.py` + `docs/FW_STRUCTURE_REPORT.md`)
 - [x] `HW-01c` Análise estática *read-only* de arquitetura/ISA, drivers e caminhos SDK em `app.bin` e `usb_hid_ota.bin` (`scripts/inspect_appbin.py` + `docs/APPBIN_HARDWARE_CLUES.md`)
 - [x] `HW-01d` Validação da toolchain `pi32v2` (Linux x86-64), disassembly de `app.bin`/`usb_hid_ota.bin` e smoke test C99 `f32` com FPU em hardware (`docs/TOOLCHAIN_REPORT.md`)
-- [ ] `HW-02` **[HITL]** Consolidar `docs/HARDWARE.md` após foto da PCB e decisão de Go/No-Go da toolchain
+- [x] `HW-02` Consolidar `docs/HARDWARE.md` sem abrir a PCB física (evidências de firmware/toolchain + lacunas explícitas) e decisão Go/No-Go da toolchain (`pi32v2 -mcpu=r3` C99 freestanding)
 
 ## Fase 2 — Motor DSP Livre em C99 `pi32v2`-ready no PC (Trilha A)
 - [x] `DSP-01` Bootstrap C99 freestanding (`core-dsp/` + `pc-harness/` CLI WAV) + passar `./scripts/verify.sh DSP-01` (Spec: `specs/SPEC_FASE_2.md`)
@@ -27,3 +27,11 @@ Legenda: `[ ]` Pendente | `[~]` Em andamento | `[x]` Concluída | `[!]` Bloquead
 - [x] `WEB-01` Bootstrap `web-editor/` + protocolo binário/SysEx 7-bit com CRC-16 + `MockTransport` (Spec: `specs/SPEC_WEB_EDITOR.md`)
 - [x] `WEB-02` **[HITL]** Interface de Cadeia Livre (16 slots + drag-and-drop + Split Paralelo A/B + 4 Cenas + Zoom do Pedal + aba `GLOB`) rodando no navegador
 - [x] `WEB-03` Gerenciador de upload `.nam` / IR `.wav` (com validação/resample 48 kHz no browser), export/import JSON e adaptadores `WebMidiTransport` / `WebSerialTransport`
+
+## Fase 3 — Firmware Customizado MK-300 (`fw-mk300/`)
+> **Regra de Segurança:** Nenhuma demanda abaixo autoriza gravação/flash na pedaleira física sem confirmação humana explícita (`AGENTS.md`).
+- [ ] `FW-01` Base de compilação, *linker script*, *startup* e empacotamento `JLUFW`/`.fwsc` offline para `AC792N` (`clang -target pi32v2 -mcpu=r3`, zero *soft-float*/libc) sem tocar no hardware
+- [ ] `FW-02` Integração do motor `core-dsp/` (`48000 Hz`, `f32`, blocos de 32/64 amostras, cadeia de 16 slots + split/merge A/B) ao subsistema de áudio do `AC792N` + auditoria de orçamento SRAM/SDRAM e ciclos CPU
+- [ ] `FW-03` Parser e despachante do protocolo SysEx 7-bit + CRC-16/CCITT-FALSE (`0xF0 0x7D 0x4D 0x4B ... 0xF7`) sobre USB-MIDI (`Sinco-Midi`) / WebSerial (`PARAM_SET_LIVE`, `CHAIN_SYNC`, 4 cenas e `TUNER_TELEMETRY`)
+- [ ] `FW-04` Persistência em Flash (`VM`/`USR`) de presets, 4 cenas, configurações globais (`GLOB`) e carregamento em blocos de modelos `.nam` (`.mknam` <= 64 KB) e `.wav` IR (<= 2048 amostras)
+- [ ] `FW-05` **[HITL]** Validação final de imagem `.fwsc` e plano de teste/gravação segura (bloqueio obrigatório: **NUNCA** flashar na pedaleira sem confirmação humana explícita)

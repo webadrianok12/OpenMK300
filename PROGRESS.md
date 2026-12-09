@@ -3,11 +3,16 @@
 > Mantenha este arquivo enxuto e factual. Registre apenas decisões, métricas reais e bloqueios para evitar context-rot entre sessões.
 
 ## Estado Atual
-- **Fase ativa:** Fase 2.5 — Editor Web (Substituto do M-EFCS)
-- **Última demanda concluída:** `WEB-03` (presets JSON + SysEx round-trip, renomeação/reset de cenas, confirmação Tone3000 e diagnóstico SysEx)
-- **Bloqueios abertos:** Portão `[HITL]` `HW-02` adiado aguardando fotos da PCB; aguardando conferência humana da Fase 2.5 (`WEB-01..WEB-03`)
+- **Fase ativa:** Fase 3 — Firmware Customizado MK-300 (`fw-mk300/`) planejada (`HW-02` concluída sem abrir o hardware)
+- **Última demanda concluída:** `HW-02` (`docs/HARDWARE.md` consolidado + demandas `FW-01`..`FW-05` cadastradas)
+- **Bloqueios abertos:** Aguardando autorização explícita para iniciar `FW-01`; portão `[HITL]` `UI-01` e conferência humana de `WEB-01..WEB-03` pendentes
 
 ## Log de Iterações
+### [2026-12-08] `HW-02` — Iteração 1/6
+- **Hipótese / Ação:** Consolidado `docs/HARDWARE.md` sem abertura física da MK-300 a partir das evidências literais de `MK300.fwsc`, `isd_config.ini`, `isd_config_offline`, `app.bin`, `usb_hid_ota.bin` e validação `pi32v2` (`HW-01`..`HW-01d`), separando explicitamente fatos comprovados (SoC `AC792N`/`WL83`, `pi32v2` `-mcpu=r3` FPU `f32`, `360 MHz`, DDR1 `8 MiB @ 250 MHz` em `0x18000000`, Flash `8 MiB`, `uC/OS`, subsistemas `ALNK`/`AUDIO_DAC`/`AUDIO_ADC`/`LVGL`/`JLVG`/`wl83_usb_midi.c`/`wl83_usb_audio.c`) de lacunas sem evidência literal (codec externo vs. interno, controlador LCD, pinout `IO_PORT*`, part numbers físicos, Mask-ROM/`uboot.boot`). Cadastradas demandas `FW-01`..`FW-05` em `DEMANDS.md` mantendo o bloqueio de flash/gravação sem confirmação humana. `fw-mk300/` e `core-dsp/` intactos.
+- **Comando de verificação:** Revisão documental (`docs/HARDWARE.md`, `DEMANDS.md`, `PROGRESS.md`) e checagem `git status` (sem alteração em código ou hardware).
+- **Resultado:** PASS (`docs/HARDWARE.md` criado; `HW-02` marcada `[x]`; `FW-01`..`FW-05` registradas).
+- **Próximo passo:** **PARAR** antes de escrever código em `fw-mk300/` e aguardar direcionamento humano para `FW-01` (ou `UI-01`).
 ### [2026-12-08] `WEB-03` — Iteração 1/6
 - **Hipótese / Ação:** Evoluído `web-editor/` mantendo `core-dsp/` e `fw-mk300/` intactos: criado `src/model/presetSerializer.ts` (`exportPresetJson`/`importPresetJson` com validação de 16 slots, split A/B e 4 cenas), adicionados `renameScene`/`resetScene` em `src/model/chainState.ts`, `PRESET_DUMP_REQ`/`PRESET_DUMP_DATA` em `src/protocol/messages.ts`, confirmação de transferência `.nam`/`.wav` e round-trip de preset em `src/transport/MockTransport.ts`, e UI integrada em `src/main.ts` + `src/styles.css` (Export/Import/Pull/Push, renomear/resetar cenas, seleção de porta MIDI, painel de diagnóstico SysEx com contador de erros CRC/timeout e responsividade `@media (max-width: 960px)`).
 - **Comando de verificação:** `cd web-editor && npm run test && npm run build`
