@@ -4,10 +4,15 @@
 
 ## Estado Atual
 - **Fase ativa:** Fase 3 — Firmware Customizado MK-300 (`fw-mk300/`)
-- **Última demanda concluída:** `FW-01` (base de build `pi32v2 -mcpu=r3`, linker script SDRAM `0x18000120`, startup C99 freestanding e empacotamento offline `JLUFW`/`.fwsc`)
-- **Bloqueios abertos:** Aguardando autorização explícita para iniciar `FW-02`; portão `[HITL]` `UI-01` e conferência humana de `WEB-01..WEB-03` pendentes
+- **Última demanda concluída:** `FW-02` (integração `core-dsp/` a `48000 Hz`/`f32` com cadeia de 16 slots + split/merge A/B + auditoria de memória/CPU)
+- **Bloqueios abertos:** Aguardando autorização explícita para iniciar `FW-03`; portão `[HITL]` `UI-01` e conferência humana de `WEB-01..WEB-03` pendentes
 
 ## Log de Iterações
+### [2026-12-08] `FW-02` — Iteração 1/6
+- **Hipótese / Ação:** Integrado `core-dsp/` (todos os 9 fontes C99) ao `fw-mk300/`: criados `fw-mk300/include/fw_audio.h` e `fw-mk300/src/fw_audio.c` (`fw_audio_init`, `fw_audio_reset`, `fw_audio_process_block` a `48000 Hz`/`f32`/64 amostras com sanitização `NaN`/`Inf` e cadeia de 16 slots `Gate -> Comp -> Split(A: SubOctaver | B: GainEQ) -> Merge -> AmpNAM -> CabIR -> Tuner`), atualizado `fw-mk300/src/main.c` e `fw-mk300/Makefile` para compilar e linkar `core-dsp` + `fw-mk300` em `pi32v2 -mcpu=r3`, criado `fw-mk300/tools/audit_footprint.py` e documentada a auditoria de memória/CPU em `docs/FW_MEMORY_CPU_AUDIT.md`, além do alvo `FW-02` em `scripts/verify.sh`. `core-dsp/` permaneceu intacto e nenhuma gravação em hardware foi executada.
+- **Comando de verificação:** `./scripts/verify.sh FW-02`
+- **Resultado:** PASS (`exit 0`; `app.bin` `32,860` B / `1,302,240` B [`2.52%`]; `.text=30,796 B`, `.rodata=2,045 B`, `.data=16 B`, `.bss=3,156,188 B` [`g_dsp_chain ~3,081.9 KiB`]; SDRAM total `3,189,045 B` / `8 MiB` [`38.02%`]; `mk300_custom.fwsc` `59,412` B `crc=0x0a7e`; `nm` 0 símbolos proibidos/indefinidos; FPU HW `(f)` ativa; `All core-dsp unit tests passed`).
+- **Próximo passo:** **PARAR** antes de `FW-03` conforme escopo travado de `FW-02`.
 ### [2026-12-08] `FW-01` — Iteração 1/6
 - **Hipótese / Ação:** Criada a base freestanding em `fw-mk300/`: `include/fw_config.h` (constantes factuais `AC792N` `360 MHz`, SDRAM `0x18000000`/`8 MiB`, `48000 Hz`/64 amostras), `linker/ac792n_sdram.ld` (`ENTRY(_start)` em `0x18000120`), `src/startup.c` (zera `.bss` e chama `fw_main`), `src/main.c` (estado inicial e sanity check `f32` em FPU hardware), `tools/pack_fwsc.py` (empacotamento offline `JLUFW`/`.fwsc` com LFSR `0x1021` + `CRC-16/XMODEM` e verificação round-trip), `Makefile` (`clang -target pi32v2 -mcpu=r3`, auditoria `nm` e `objdump`), `README.md` e alvo `FW-01` em `scripts/verify.sh`. `core-dsp/` intacto; nenhuma gravação em hardware executada.
 - **Comando de verificação:** `./scripts/verify.sh FW-01`

@@ -11,11 +11,16 @@ OUT_DIR  := $(ROOT_DIR)/out/fw-mk300
 OBJ_DIR  := $(OUT_DIR)/obj
 LD_SCRIPT := linker/ac792n_sdram.ld
 
+CORE_DSP_DIR := $(ROOT_DIR)/core-dsp
 CFLAGS := -target pi32v2 -mcpu=r3 -std=c99 -ffreestanding -fno-builtin -fno-common \
-          -O2 -Wdouble-promotion -Wall -Wextra -Werror -Iinclude
+          -O2 -Wdouble-promotion -Wall -Wextra -Werror -Iinclude -I$(CORE_DSP_DIR)/include
 
-SRCS := src/startup.c src/main.c
-OBJS := $(patsubst src/%.c,$(OBJ_DIR)/%.o,$(SRCS))
+FW_SRCS  := $(wildcard src/*.c)
+DSP_SRCS := $(wildcard $(CORE_DSP_DIR)/src/*.c)
+
+FW_OBJS  := $(patsubst src/%.c,$(OBJ_DIR)/fw/%.o,$(FW_SRCS))
+DSP_OBJS := $(patsubst $(CORE_DSP_DIR)/src/%.c,$(OBJ_DIR)/core_dsp/%.o,$(DSP_SRCS))
+OBJS     := $(FW_OBJS) $(DSP_OBJS)
 
 ELF  := $(OUT_DIR)/mk300_fw.elf
 BIN  := $(OUT_DIR)/app.bin
@@ -28,8 +33,12 @@ FORBIDDEN_SYMS := \b(malloc|calloc|realloc|free|printf|fprintf|puts|__adddf3|__s
 
 all: $(FWSC)
 
-$(OBJ_DIR)/%.o: src/%.c include/fw_config.h
-	@mkdir -p $(OBJ_DIR)
+$(OBJ_DIR)/fw/%.o: src/%.c include/fw_config.h include/fw_audio.h
+	@mkdir -p $(OBJ_DIR)/fw
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(OBJ_DIR)/core_dsp/%.o: $(CORE_DSP_DIR)/src/%.c
+	@mkdir -p $(OBJ_DIR)/core_dsp
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(ELF): $(OBJS) $(LD_SCRIPT)
@@ -41,8 +50,8 @@ $(BIN): $(ELF)
 $(FWSC): $(BIN) tools/pack_fwsc.py
 	$(PYTHON) tools/pack_fwsc.py --app-bin $(BIN) --out-ufw $(UFW) --out-fwsc $(FWSC) --verify
 
-audit: $(ELF)
-	@echo "[FW-01] Auditando simbolos ELF pi32v2..."
+audit: $(ELF) $(BIN)
+	@echo "[FW] Auditando simbolos ELF pi32v2..."
 	@if $(NM) $(ELF) | grep -E '$(FORBIDDEN_SYMS)'; then \
 		echo "FAIL: simbolo proibido (alloc/libc/soft-float/soft-double) detectado em $(ELF)"; \
 		exit 1; \
@@ -51,9 +60,10 @@ audit: $(ELF)
 		echo "FAIL: simbolo indefinido detectado em $(ELF)"; \
 		exit 1; \
 	fi
-	@echo "[FW-01] Auditando disassembly FPU (-mcpu=r3)..."
+	@echo "[FW] Auditando disassembly FPU (-mcpu=r3)..."
 	@$(OBJDUMP) -d -mcpu=r3 $(ELF) | grep -q "(f)" || { echo "FAIL: nenhuma instrucao FPU hardware (f) encontrada"; exit 1; }
-	@echo "[FW-01] Audit OK: 0 simbolos proibidos/indefinidos, FPU HW f32 ativa."
+	@$(PYTHON) tools/audit_footprint.py $(ELF) $(BIN) --objdump $(OBJDUMP) --nm $(NM)
+	@echo "[FW] Audit OK: 0 simbolos proibidos/indefinidos, FPU HW f32 ativa, footprint dentro dos limites."
 
 verify: all audit
 

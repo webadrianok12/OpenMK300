@@ -31,7 +31,7 @@ Legenda: `[ ]` Pendente | `[~]` Em andamento | `[x]` Concluída | `[!]` Bloquead
 ## Fase 3 — Firmware Customizado MK-300 (`fw-mk300/`)
 > **Regra de Segurança:** Nenhuma demanda abaixo autoriza gravação/flash na pedaleira física sem confirmação humana explícita (`AGENTS.md`).
 - [x] `FW-01` Base de compilação, *linker script*, *startup* e empacotamento `JLUFW`/`.fwsc` offline para `AC792N` (`clang -target pi32v2 -mcpu=r3`, zero *soft-float*/libc) sem tocar no hardware
-- [ ] `FW-02` Integração do motor `core-dsp/` (`48000 Hz`, `f32`, blocos de 32/64 amostras, cadeia de 16 slots + split/merge A/B) ao subsistema de áudio do `AC792N` + auditoria de orçamento SRAM/SDRAM e ciclos CPU
+- [x] `FW-02` Integração do motor `core-dsp/` (`48000 Hz`, `f32`, blocos de 32/64 amostras, cadeia de 16 slots + split/merge A/B) ao subsistema de áudio do `AC792N` + auditoria de orçamento SRAM/SDRAM e ciclos CPU
 - [ ] `FW-03` Parser e despachante do protocolo SysEx 7-bit + CRC-16/CCITT-FALSE (`0xF0 0x7D 0x4D 0x4B ... 0xF7`) sobre USB-MIDI (`Sinco-Midi`) / WebSerial (`PARAM_SET_LIVE`, `CHAIN_SYNC`, 4 cenas e `TUNER_TELEMETRY`)
 - [ ] `FW-04` Persistência em Flash (`VM`/`USR`) de presets, 4 cenas, configurações globais (`GLOB`) e carregamento em blocos de modelos `.nam` (`.mknam` <= 64 KB) e `.wav` IR (<= 2048 amostras)
 - [ ] `FW-05` **[HITL]** Validação final de imagem `.fwsc` e plano de teste/gravação segura (bloqueio obrigatório: **NUNCA** flashar na pedaleira sem confirmação humana explícita)

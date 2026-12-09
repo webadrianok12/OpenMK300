@@ -38,6 +38,22 @@ if [[ "$DEMAND" == "FW-01" ]]; then
   exit 0
 fi
 
+# Para FW-02, valida integracao core-dsp + fw-mk300, auditoria de memoria/CPU e testes unitarios core-dsp
+if [[ "$DEMAND" == "FW-02" ]]; then
+  echo "[FW-02] Compilando fw-mk300 + core-dsp (pi32v2 -mcpu=r3), auditando footprint/FPU e empacotando offline..."
+  make -C fw-mk300 clean verify
+  test -s "docs/FW_MEMORY_CPU_AUDIT.md" || { echo "FAIL: docs/FW_MEMORY_CPU_AUDIT.md ausente ou vazio"; exit 1; }
+  echo "[FW-02] Rodando testes unitarios nativos de core-dsp..."
+  shopt -s nullglob
+  CORE_SRCS=(core-dsp/src/*.c)
+  shopt -u nullglob
+  gcc -std=c99 -O2 -Wdouble-promotion -Wall -Wextra -Werror -Icore-dsp/include \
+    core-dsp/tests/test_core_dsp.c "${CORE_SRCS[@]}" -o out/test_core_dsp
+  ./out/test_core_dsp
+  echo "=== PASS: FW-02 ==="
+  exit 0
+fi
+
 # 2. Auditoria estatica e cross-compile pi32v2 (C99 freestanding, zero double/alloc/soft-float)
 echo "[2/5] Auditando invariantes C99 freestanding / pi32v2 em core-dsp/..."
 if [[ ! -d "core-dsp/src" || ! -d "core-dsp/include" ]]; then

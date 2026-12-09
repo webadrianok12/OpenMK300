@@ -1,3 +1,4 @@
+#include "fw_audio.h"
 #include "fw_config.h"
 
 static FwRuntimeInfo g_fw_info = {
@@ -6,6 +7,8 @@ static FwRuntimeInfo g_fw_info = {
     FW_AUDIO_BLOCK_FRAMES,
     0.0f
 };
+
+static float g_audio_block[FW_AUDIO_BLOCK_FRAMES];
 
 float fw_fpu_sanity_step(float x, float gain) {
     /* Operacao f32 pura para validar FPU HW (-mcpu=r3) sem soft-float */
@@ -18,8 +21,17 @@ const FwRuntimeInfo *fw_get_runtime_info(void) {
 
 void fw_main(void) {
     volatile float seed = 0.5f;
+    uint32_t i;
+
     g_fw_info.boot_magic = 0x4D4B3330UL;
     g_fw_info.sample_rate_hz = FW_AUDIO_SAMPLE_RATE;
     g_fw_info.block_frames = FW_AUDIO_BLOCK_FRAMES;
     g_fw_info.fpu_sanity = fw_fpu_sanity_step(seed, 1.5f);
+
+    fw_audio_init();
+
+    for (i = 0U; i < FW_AUDIO_BLOCK_FRAMES; ++i) {
+        g_audio_block[i] = ((i & 1U) != 0U) ? 0.1f : -0.1f;
+    }
+    fw_audio_process_block(g_audio_block, FW_AUDIO_BLOCK_FRAMES);
 }
