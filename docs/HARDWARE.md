@@ -46,7 +46,7 @@
   - Taxas de amostragem presentes no binário: **`48000 Hz`** (`0xbb80`, `4x`) e **`44100 Hz`** (`0xac44`, `9x`).
   - Driver USB Audio: `wl83_usb_audio.c`.
 - **USB-MIDI, BLE e Wi-Fi:**
-  - Driver USB-MIDI: `wl83_usb_midi.c`; descritores UTF-16LE **`Sinco-Midi`**, **`Jieli Technology`**, **`USB Composite Device`**; interface `MIDIStreaming` (`bInterfaceClass=0x01`, `bInterfaceSubClass=0x03`, `bNumEndpoints=2`, `VID=0x4c4a`, `PID=0x4155` no loader OTA — detalhes em `docs/FW_DRIVER_DISCOVERY.md`).
+  - Driver USB-MIDI: `wl83_usb_midi.c`; descritores UTF-16LE **`Sinco-Midi`**, **`Jieli Technology`**, **`USB Composite Device`**; interface `MIDIStreaming` (`bInterfaceClass=0x01`, `bInterfaceSubClass=0x03`, `bNumEndpoints=2`, `VID=0x4c4a`, `PID=0x4155` no loader OTA), **Bulk IN `EP4` (`0x84`, `wMaxPacketSize=64`)** e **Bulk OUT `EP4` (`0x04`, `wMaxPacketSize=64`)**, SIE/DMA `0x00fd1142..0x00fd1148` / `0x00fc5d44..0x00fc5d50` (detalhes em `docs/FW_DRIVER_DISCOVERY.md` §5).
   - Pilha Bluetooth/BLE (`DBG_BT`, `DBG_BT_BLE`, `DBG_BT_BREDR`) e Wi-Fi (`DBG_WF_SDC`, `DBG_WF_SDD`).
 - **Gráficos e Display:**
   - Pilha gráfica: **`LVGL`** + **`JLVG`** (GPU) + **`DMA2D`** + barramentos **`IMB` / `IMD` / `PAP`** (`ctrl_display`).
@@ -57,7 +57,7 @@
 ### 1.4 Empacotamento `.fwsc` / `JLUFW` e Loader OTA (`usb_hid_ota.bin`)
 - **Formato `.fwsc`:** container `JLUFW` (`1,359,648` B) precedido por um wrapper de **20 bytes** inseridos nos offsets `47 + 48*k` (`k = 0..19`).
 - **Ofuscação e CRC:** cabeçalho e payloads ofuscados por LFSR de 16 bits (`0x1021`) com seed `0xFFFF` (diretórios) e `((addr >> 2) ^ 0x980F)` (blocos de 32 B em `app_area_head` / `app.bin`), validados por **CRC-16/XMODEM** (`scripts/unpack_jlufw.py` validou 10/10 entradas do `JLUFW`).
-- **Segurança no loader OTA (`usb_hid_ota.bin`, `39,200` B via 10 chunks LZ4):** valida entradas por **CRC-16**, **chave de 16 bits (`user key`)** e **`VID`/`PID`**; rotina de apagamento SPI NOR confirmada usando comandos `0x81` (**página `256` B**) e `0x20` (**setor `4096` B**). **Zero** ocorrências de strings `RSA`, `ECDSA`, `ED25519`, `SIGN`, `CERT`, `EFUSE`, `AES` ou `SHA` no binário do loader OTA.
+- **Segurança no loader OTA (`usb_hid_ota.bin`, `39,200` B via 10 chunks LZ4):** valida entradas por **CRC-16**, **chave de 16 bits (`user key`)** e **`VID`/`PID`** (`ufw_head_check` + `flash.bin`); rotina de apagamento/escrita SPI NOR (`0x00fe0280`/`0x00fe0228`/`0x00fe0414` + `vm_sfc` `0x00fe0200`) confirmada usando `WREN` (`0x06`), `RDSR1` (`0x05`) e comandos `0x81` (**página `256` B**), `0x20` (**setor `4096` B**), `0xD8` (`64 KiB`) e `0xC7`. **Zero** ocorrências de strings `RSA`, `ECDSA`, `ED25519`, `SIGN`, `CERT`, `EFUSE`, `AES` ou `SHA` no binário do loader OTA. Enumera como `Sinco-Midi` (`VID=0x4C4A`, `PID=0x4155`, `EP4 IN 0x84` / `EP4 OUT 0x04`).
 
 ---
 
@@ -72,7 +72,7 @@
 
 Os itens abaixo **não possuem evidência textual** nos binários analisados e permanecem desconhecidos sem inspeção física da placa ou engenharia reversa profunda de código de máquina/MMIO:
 
-1. **Codec de Áudio (Externo vs. Interno):** Há **0** menções literais a CIs externos (`es8388`, `es8311`, `ak4*`, `cs42*`, `wm89*`, `tlv320`). Não está confirmado se a MK-300 usa os conversores `AUDIO_ADC`/`AUDIO_DAC` internos do `AC792N` ou um codec externo via `ALNK` (I2S), nem os pinos exatos de áudio.
+1. **Codec de Áudio (Externo vs. Interno):** Há **0** menções literais a CIs externos (`es8388`, `es8311`, `ak4*`, `cs42*`, `wm89*`, `tlv320`). Em `FW-11`, a varredura exaustiva das páginas MMIO de `app.bin` confirmou `IIC` (`0x00fc3a00`) e `GPADC` (`0x00fc4000`), mas não localizou endereços MMIO literais ou ISRs de `ALNK`, `AUDIO_ADC` ou `AUDIO_DAC`. Permanece `OPEN` se a MK-300 usa conversores internos ou codec externo via `ALNK`/I2S, bem como os pinos/MCLK/DMA de áudio.
 2. **Controlador e Pinagem do LCD 3.5":** Há **0** menções literais a controladores (`ili9*`, `st77*`, `gc9*`, `rm6*`, `nt35*`, `hx83*`) ou resolução literal (`480x320`, `320x240`). Sabe-se apenas o uso de `LVGL` + `JLVG` + `DMA2D` + `IMB`/`PAP`.
 3. **Mapeamento de GPIOs e ADC:** Há **0** ocorrências literais de `IO_PORT*`. Não há pinout confirmado de `Btn1..5`, footswitches (`FS1..FS4`), `Dial1..3`, `PEDAL1/2` (`GPADC`) ou LEDs.
 4. **Identificação Física de Memórias:** Part numbers reais do chip Flash NOR SPI (8 MiB) e da DDR1 (8 MiB, integrada ou externa) não são identificáveis sem leitura física/JEDEC ID.

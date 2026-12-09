@@ -90,3 +90,56 @@
 | `FW-07` (Flash/SFC + Boot) | `0x000000–0x005F4F` = boot/config; `0x006000` = `SYD`; `0x81` (256 B) e `0x20` (4096 B); `VM`/`USR` múltiplos de 4096 B; MMIOs `0x00fe02xx`/`0x00fe04xx` | Disassembly completo dos comandos SFC e checagem de conflito XIP/MMU |
 | `FW-08` (Startup/Clock/Áudio) | `sp`/`ssp=0x00104f2c`, `0x00fe0e00`, `48000 Hz`, `DBG_ALNK`/`AUDIO_DAC`/`AUDIO_ADC`, PLL/SDRAM via `uboot`+`isd_config` | Registradores exatos de `ALNK`/`AUDIO_DAC`/`AUDIO_ADC` + DMA/ISR |
 | `FW-09` (USB-MIDI + Pedal) | Descritor `MIDIStreaming` (`01/03`, 2 EPs), `Sinco-Midi`, `VID=0x4c4a PID=0x4155` (OTA), `DBG_GPADC` | Registradores USB EP Bulk IN/OUT (`wl83_usb_midi.c`) e canal `GPADC` de `PEDAL1`/`2` |
+
+---
+
+## 5. Descoberta *Read-Only* Avançada (`FW-11`)
+
+> **Escopo (`FW-11`):** Disassembly `pi32v2` (`objdump -d -mcpu=r3`) integral de `app.bin` (`0x18000120`, `485.486` linhas) e `usb_hid_ota.bin` (`0x18000000`, `15.386` linhas), além da inspeção das 8 entradas auxiliares de `MK300.fwsc`. **Zero gravação física (`NO-GO`); zero alteração em `core-dsp/`.**
+
+### 5.1 USB-MIDI Físico (`wl83_usb_midi.c` + `midi.c`)
+
+- **`CONFIRMED` — Endpoints Bulk IN/OUT e `wMaxPacketSize`:**
+  - Tanto `usb_hid_ota.bin` (`0x18007d48`, montado em `0x18000502..0x18000576`) quanto `app.bin` (`0x180f9250..0x180f926c`, registrado em `0x1809ddbc`) usam exatamente os mesmos endpoints Bulk na interface `MIDIStreaming` (`bInterfaceClass=0x01`, `bInterfaceSubClass=0x03`):
+    - **Bulk IN:** `bEndpointAddress = 0x84` (**`EP4 IN`**), `bmAttributes = 0x02` (`Bulk`), **`wMaxPacketSize = 64`** (`0x0040`), `CS_ENDPOINT`: `05 25 01 01 08` (`EmbMIDIJack = 8`).
+    - **Bulk OUT:** `bEndpointAddress = 0x04` (**`EP4 OUT`**), `bmAttributes = 0x02` (`Bulk`), **`wMaxPacketSize = 64`** (`0x0040`), `CS_ENDPOINT`: `05 25 01 01 01` (`EmbMIDIJack = 1`).
+- **`CONFIRMED` — Registradores USB SIE / DMA:**
+  - Base USB SIE: `0x00fd1000` (`0x00fd1006`, `0x00fd1008`, `0x00fd1020` FIFO EP0).
+  - Registradores de Endpoint (`0x00fd1100 + ep*0x10`, observados em `0x1809df2a` de `app.bin` e `0x18000a30`/`0x18000b76` de `usb_hid_ota.bin`):
+    - **`0x00fd1142` (`EP4 TXCSR`)**
+    - **`0x00fd1146` (`EP4 RXCSR`)**: bit `0` (`0x01`) = `RxPktRdy`; bit `3` (`0x08`) = `DataError` (`RXCSRP(H)_DataError`)
+    - **`0x00fd1148` (`EP4 RXCOUNT`)**: contagem de bytes recebidos (`h[r0+2]`)
+  - Controlador/DMA USB (`0x00fc5800`..`0x00fc5dxx` e `0x00fd2000`): **`0x00fc5d44`** (`EP4 TX DMA`, `0x18000b80`), **`0x00fc5d50`** (`EP4 RX DMA`, `0x18000a3a`/`0x18000e0c`), `0x00fd2050`/`0x00fd2054` (`0x1809dd92`).
+- **`CONFIRMED` — Caminho RX/TX até `[SYSEX]` / `SYSEX_SNAP` (`app.bin`):**
+  - `0x1809ddbc` (`uac midi set interface_hander`) configura `EP4 IN` (`0x84`, `64` B, buffer SRAM `0x00107550`, callback `0x1809deb4`) e `EP4 OUT` (`0x04`, `64` B, buffer SRAM `0x001075d0`, callback `0x1809e08c`).
+  - `0x1809e08c` lê o pacote de `EP4 OUT` (`call 0x1809c05e`), desempacota Event Packets USB-MIDI de 4 bytes (CIN `0x00..0x0F`, tratando SysEx CIN `0x04`/`0x05`/`0x06`/`0x07`/`0x0F` e marcadores `0xF0`/`0xF7`) em fluxo MIDI contínuo e grava no `lbuf` (`0x181390d4`) em `0x1809e1aa`.
+  - O despachante `[SYSEX]` (`0x1808d708`) valida marcadores, Manufacturer ID e checksum, roteando para handlers de componente como `SYSEX_SNAP` (`0x18066d00`, `ctrl_id1` `0, 1, 8, 12`).
+
+### 5.2 Subsistemas de Áudio (`ALNK`, `AUDIO_ADC`, `AUDIO_DAC`) e Periféricos Auxiliares
+
+- **`CONFIRMED` — Taxa `48000 Hz` em FPU HW, I2C (`IIC`) e `GPADC`:**
+  - `app.bin` usa `48000.0f` (`0x473b8000`, ex. `0x18075586`, `0x18076c4c`) e `1/48000.0f` (`0x37aec33e` em `0x18076bb2`) em rotinas DSP com FPU hardware `(f)`, além da tabela `44100`/`48000`/`16000`/`32000` (`0x18109ddc`) e `12288000`/`11289600` (`0x18109ddf`/`0x18109df3`).
+  - **I2C (`IIC`) ativo:** controlador em **`0x00fc3a00`** com ISR dedicada em `0x1808bd5a` (estados `2..6`, registradores `+12`, `+16` buffer, `+20` len).
+  - **`GPADC` ativo:** controlador em **`0x00fc4000`** (`+4` dado) com ISR em `0x1808be9e` (varredura de canais `0..7`, filtragem exponencial `x - (x>>4)`, salvando canais `3` e `6` em `[r6+r5<<2]`).
+  - **Outros blocos MMIO mapeados:** `0x00fc1900` (UART ISR `0x1809d800`), `0x00fc2600`/`0x00fc2700`/`0x00fc2800` (SPI0/1/2; ISR `0x180a5894`), `0x00fc7300` (varredura de matriz de teclas ISR `0x1808cd40`), `0x00fc7400`/`0x00fc7500` (GPIO), `0x00fc3900` (LEDC + `0x00fc7504`), `0x00fc4900` (CRC-16 HW), `0x00fe0900`/`0x00fe0b00` (clocks `360/240 MHz`), `0x00fe1500` (AES HW), `0x00fc7100` (NVIC/IRQ), `0x00fc0300` (WDT ISR `0x180bf78c`), `0x00fc0800` (Timers ISRs `0x180bfa50`..`0x180bfd6e`).
+- **`OPEN` — Caminho Físico de Áudio (`ALNK` vs. `AUDIO_ADC`/`AUDIO_DAC`):**
+  - Varredura exaustiva das 59 páginas MMIO (`0x00fc0000..0x00ffffff`) e de `0x00e00000..0x00fbffff` em `app.bin` **não** identificou endereços MMIO literais nem ISR atribuíveis a `ALNK`, `AUDIO_ADC` ou `AUDIO_DAC` (`DBG_ALNK`/`DBG_AUDIO_DAC`/`DBG_AUDIO_ADC` em `0x18108f0c..0x18108f23` pertencem apenas à tabela de debug do barramento `WL83`).
+  - Permanece **`OPEN`** se o áudio da MK-300 usa conversores internos ou codec externo via `ALNK`/I2S + I2C (`0x00fc3a00`), bem como os registradores DMA/ISR e pinos/MCLK exatos.
+
+### 5.3 `SFC` / `XIP`, `.fwsc` (8 Entradas Auxiliares) e Rota de Recuperação OTA (`usb_hid_ota.bin`)
+
+- **`CONFIRMED` — Controlador `SFC` / `SPI0` (`0x00fe0200`..`0x00fe0414`):**
+  - Tabela de bases SPI em `usb_hid_ota.bin` (`0x18007840`): `[0]=0x00fe0280` (`SPI0/SFC`), `[1]=0x00fc2600`, `[2]=0x00fc2700`, `[3]=0x00fc2800`.
+  - Em `usb_hid_ota.bin` (`0x1800197e..0x18001b40` e `0x180026b4`):
+    - **`0x00fe0280`** (`+0` CON: `0x28` enable, `0x8000` `PENDING`, `0x4000` `CLR_PND`, `0x1000` `DIR`; `+4` BAUD `div-1`; `+8` BUF).
+    - **`0x00fe0228`** (`0x1800194e`, `0x18001ae2`): porta I/O da Flash (`+0` OUT, `+4` DIR, `+8` DIE, `+16` PU, `+24` PD; bits `0=CS`, `1=DO`, `4=CLK`, `5=DI`).
+    - Sequência de escrita/apagamento: `WREN` (`0x06`, `0x180019f0`), comando (`0x81` página `256` B, `0x20` setor `4096` B, `0xD8` bloco `64 KiB`, `0xC7` chip) + endereço 24-bit, seguido de polling `RDSR1` (`0x05`, bit `0` BUSY em `0x18001a26`).
+  - Em `app.bin` (`vm_sfc.c` `0x1805e17c..0x1805e1ca`):
+    - **`0x00fe0200`** (`SFC0_CON`): limpa bit `3` (`&= ~0x8`), grava `[0x00fe0210]` e `[0x00fe0214] = 0x0bffffff`, e restaura bit `3` (`|= 0x8`), protegido por trava entre núcleos (`cnum` + `0x00103ee8`) para evitar conflito XIP/cache entre `cpu0` e `cpu1`.
+    - **`0x00fe0404`** (`0x1805e038`: `|= 0x800`, `|= 0x10`) e **`0x00fe0414`** (`usb_hid_ota.bin` `0x18005bce`: desloca/insere bits `[31:3]`).
+- **`CONFIRMED` — Validação `.fwsc` / `.ufw` e Papel das 8 Entradas Auxiliares:**
+  - `ufw_head_check` (`0x18007530`, `0x1800894a`) valida CRC-16 do header `JLUFW`, `user key` de 16 bits (`0x18006d40`), `VID`/`PID` (`0x180080d9`/`0x18008059`), `fs_version`, `flash_sec_align` (`offset_coeff_4k`), `flash.bin` head CRC, posição/head de `uboot`, `sys_cfg` (`isd_config.ini`) e `app_dir_head`/`app.bin` CRC (`0x180096f0`).
+  - Das 10 entradas do `.fwsc` oficial, `usb_hid_ota.bin` (`05_ota.bin`, carregado em `0x18000000` para executar o OTA) consome `00_flash.bin` (e `user_api.bin` / `otp_cfg` se presentes); as demais auxiliares (`02_uboot.version`, `03_isd_config_offli`, `04_v_ota.bin` [`OTA_LOADER-@20240806`], `06_script.ver` [`AC792N-v0.01-cfg_tool-v0.10`], `07_farg.cfg`, `08_blimit.bin` [`JLe...`], `09_tail.bin` [`JLUFW`]) são metadados/verificadores do empacotador host (`JLUFW`).
+- **`CONFIRMED` / `OPEN` — Rota de Recuperação OTA (`VID=0x4C4A`, `PID=0x4155`):**
+  - `CONFIRMED`: `usb_hid_ota.bin` (`midi.c` `0x18008cd2`, `usb_setup.c` `0x1800981c`) enumera com `VID=0x4C4A`, `PID=0x4155`, string `Sinco-Midi` (`0x18007be2`) e endpoints **`EP4 IN (0x84)` / `EP4 OUT (0x04)`** de `64` B (`0x18007d48`). Em `app.bin`, `usb_hid_ota.bin` integra a tabela de loaders de `update.c` (`0x180ff2b6`).
+  - `OPEN`: O gatilho físico exato de entrada no modo OTA sem abrir a carcaça (`Comb Key` / `POWER_PIN` em `0x18007942` no `uboot.boot`) permanece **`OPEN`** pois `uboot.boot` segue ofuscado.
