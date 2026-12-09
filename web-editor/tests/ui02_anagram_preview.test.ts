@@ -6,6 +6,7 @@ import {
   createAnagramExamplePreset,
   formatMidiNoteName,
   formatSignedCents,
+  splitBlocksIntoTwoRows,
 } from '../src/model/anagramUiModel.ts';
 import { applySceneToSlots } from '../src/model/chainState.ts';
 import { renderPedalSvg } from '../src/ui/pedalArtwork.ts';
@@ -40,6 +41,27 @@ describe('UI-02b: Anagram Minimalist Signal-Flow UI Model', () => {
     const svg = renderPedalSvg(snap.blocks[0].slot, snap.blocks[0].slotIndex, false);
     expect(svg).toContain('<svg');
     expect(svg).toContain('GATE');
+  });
+
+  it('splits linear chains into 2 balanced rows for larger pedals', () => {
+    const preset = createAnagramExamplePreset('linear_bass');
+    const snap = buildAnagramSnapshot({
+      view: 'chain',
+      presetIndex: 0,
+      presetName: preset.presetName,
+      activeScene: 0,
+      slots: preset.slots,
+      selectedVisibleIndex: 0,
+      tuner: ANAGRAM_TUNER_SAMPLES.silent.telemetry,
+    });
+
+    const twoRow = splitBlocksIntoTwoRows(snap.blocks);
+    expect(twoRow.row1.map((b) => b.label)).toEqual(['GATE', 'COMP']);
+    expect(twoRow.row2.map((b) => b.label)).toEqual(['AMP', 'CAB']);
+
+    const smallRow = splitBlocksIntoTwoRows(snap.blocks.slice(0, 2));
+    expect(smallRow.row1.length).toBe(2);
+    expect(smallRow.row2.length).toBe(0);
   });
 
   it('supports linear chain without A/B split and omits tuner from main chain', () => {

@@ -1,6 +1,7 @@
 import {
   ANAGRAM_TUNER_SAMPLES,
   buildAnagramSnapshot,
+  splitBlocksIntoTwoRows,
   type AnagramExampleId,
   type AnagramTunerTelemetry,
   type AnagramViewMode,
@@ -218,24 +219,42 @@ export function renderAnagramPreviewPanel(params: {
       emptyMsg.textContent = 'CHAIN EMPTY';
       flowStage.append(emptyMsg);
     } else if (!snap.hasAbSplit) {
-      const lineRow = document.createElement('div');
-      lineRow.className = 'anagram-signal-row';
-      snap.blocks.forEach((blk) => {
-        lineRow.append(createBlockCard(blk, params.callbacks));
-      });
-      flowStage.append(lineRow);
+      const { row1, row2 } = splitBlocksIntoTwoRows(snap.blocks);
+      const twoRowWrap = document.createElement('div');
+      twoRowWrap.className = 'anagram-two-row-wrap';
+
+      const lineRow1 = document.createElement('div');
+      lineRow1.className = 'anagram-signal-row anagram-row-large';
+      row1.forEach((blk) => lineRow1.append(createBlockCard(blk, params.callbacks)));
+      twoRowWrap.append(lineRow1);
+
+      if (row2.length > 0) {
+        const connector = document.createElement('div');
+        connector.className = 'anagram-row-connector';
+        connector.setAttribute('aria-hidden', 'true');
+
+        const lineRow2 = document.createElement('div');
+        lineRow2.className = 'anagram-signal-row anagram-row-large';
+        row2.forEach((blk) => lineRow2.append(createBlockCard(blk, params.callbacks)));
+        twoRowWrap.append(connector, lineRow2);
+      }
+
+      flowStage.append(twoRowWrap);
     } else {
-      const flowRow = document.createElement('div');
-      flowRow.className = 'anagram-signal-row';
+      const twoRowWrap = document.createElement('div');
+      twoRowWrap.className = 'anagram-two-row-wrap';
+
+      const flowRow1 = document.createElement('div');
+      flowRow1.className = 'anagram-signal-row anagram-row-split';
 
       if (snap.flow.preBlocks.length > 0) {
         const preGroup = document.createElement('div');
         preGroup.className = 'anagram-inline-group';
         snap.flow.preBlocks.forEach((b) => preGroup.append(createBlockCard(b, params.callbacks)));
-        flowRow.append(preGroup);
+        flowRow1.append(preGroup);
       }
 
-      flowRow.append(createForkSvg('split'));
+      flowRow1.append(createForkSvg('split'));
 
       const parallelWrap = document.createElement('div');
       parallelWrap.className = 'anagram-parallel-branches';
@@ -271,16 +290,21 @@ export function renderAnagramPreviewPanel(params: {
       }
 
       parallelWrap.append(rowA, rowB);
-      flowRow.append(parallelWrap, createForkSvg('merge'));
+      flowRow1.append(parallelWrap, createForkSvg('merge'));
+      twoRowWrap.append(flowRow1);
 
       if (snap.flow.postBlocks.length > 0) {
-        const postGroup = document.createElement('div');
-        postGroup.className = 'anagram-inline-group';
-        snap.flow.postBlocks.forEach((b) => postGroup.append(createBlockCard(b, params.callbacks)));
-        flowRow.append(postGroup);
+        const connector = document.createElement('div');
+        connector.className = 'anagram-row-connector';
+        connector.setAttribute('aria-hidden', 'true');
+
+        const flowRow2 = document.createElement('div');
+        flowRow2.className = 'anagram-signal-row anagram-row-large';
+        snap.flow.postBlocks.forEach((b) => flowRow2.append(createBlockCard(b, params.callbacks)));
+        twoRowWrap.append(connector, flowRow2);
       }
 
-      flowStage.append(flowRow);
+      flowStage.append(twoRowWrap);
     }
 
     lcd.append(flowStage);

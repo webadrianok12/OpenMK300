@@ -126,6 +126,20 @@ export function formatSignedCents(cents: number): string {
   return rounded >= 0 ? `+${rounded}c` : `${rounded}c`;
 }
 
+export function splitBlocksIntoTwoRows(blocks: AnagramVisibleBlock[]): {
+  row1: AnagramVisibleBlock[];
+  row2: AnagramVisibleBlock[];
+} {
+  if (blocks.length <= 2) {
+    return { row1: blocks, row2: [] };
+  }
+  const splitAt = Math.ceil(blocks.length / 2);
+  return {
+    row1: blocks.slice(0, splitAt),
+    row2: blocks.slice(splitAt),
+  };
+}
+
 export function buildAnagramSnapshot(params: {
   view: AnagramViewMode;
   presetIndex: number;
