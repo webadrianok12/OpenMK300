@@ -143,3 +143,32 @@
 - **`CONFIRMED` / `OPEN` — Rota de Recuperação OTA (`VID=0x4C4A`, `PID=0x4155`):**
   - `CONFIRMED`: `usb_hid_ota.bin` (`midi.c` `0x18008cd2`, `usb_setup.c` `0x1800981c`) enumera com `VID=0x4C4A`, `PID=0x4155`, string `Sinco-Midi` (`0x18007be2`) e endpoints **`EP4 IN (0x84)` / `EP4 OUT (0x04)`** de `64` B (`0x18007d48`). Em `app.bin`, `usb_hid_ota.bin` integra a tabela de loaders de `update.c` (`0x180ff2b6`).
   - `OPEN`: O gatilho físico exato de entrada no modo OTA sem abrir a carcaça (`Comb Key` / `POWER_PIN` em `0x18007942` no `uboot.boot`) permanece **`OPEN`** pois `uboot.boot` segue ofuscado.
+
+---
+
+## 6. Descoberta *Read-Only* de Caminho de Áudio Indireto e Gatilho OTA (`FW-12`)
+
+> **Escopo (`FW-12`):** Auditoria estática *read-only* sobre tabelas de ponteiros em `rodata`, callers de `IIC`/`GPADC`, código copiado para SRAM interna (`0x18139334` → `0x00100000`), `00_flash.bin`, `uboot.boot.raw`, `isd_config.bin`/`03_isd_config_offli` e `update.c` em `app.bin`. **Zero gravação física (`NO-GO`); zero alteração em `core-dsp/`.**
+
+### 6.1 Caminho de Áudio / Tabelas Indiretas (`app.bin`)
+
+- **`CONFIRMED` — Tabelas de Ponteiros e Rotinas em SRAM (`0x00100000`):**
+  - Varredura de `rodata` (`0x180f7000..0x18138000`) identificou **`33` tabelas de ponteiros de função** (`>= 4` entradas):
+    - **`0x180ff73c..0x180ff870`** (`12` tabelas de `5` entradas): *vtables* dos blocos DSP de áudio em software (`0x180b08e0..0x180b4858` e `0x180e5120..0x180e52d0`, operando com `44100.0f`/`48000.0f` e FPU HW `(f)`).
+    - **`0x180f8ca8`** (`0x180a1ae4`): ringbuffer / `DBG_SRC_SYNC` de `1024` amostras com ajuste adaptativo de taxa (`r0 += r0 >> 8`).
+  - **Callers de `IIC` (`0x00fc3a00`) e `GPADC` (`0x00fc4000`):**
+    - `IIC` (`0x00fc3a00`) é chamado por `0x1808d3d8..0x1808d464` (`0x1808d01c` tabela de init `0x18100ff8` [`35` cmds] / `0x1808cfee` escrita de `0x4B000` = `307.200` B [`480×320×2` RGB565]), confirmando uso em **display/painel** e não em codec de áudio.
+    - `GPADC` (`0x00fc4000`) é inicializado no canal `7` em `0x180984a0` (junto ao `SPI2` `0x00fc2800` em `0x180984be`) e varre canais `0..7` na ISR `0x1808be9e`.
+  - **Código em SRAM (`0x18139334..0x1813d260` → `0x00100000`):** contém apenas `SFC`/`SPI0` (`0x00fe0200`/`0x00fe0280`/`0x00fe0228`), DDR1 (`0x00fc6814`), cache (`0x00ff0500`/`0x00ffe400`) e energia (`0x00fc0100`).
+- **`OPEN` — `ALNK`, `AUDIO_ADC` e `AUDIO_DAC`:**
+  - Não há evidência literal de registradores MMIO, DMA ou ISR para `ALNK`, `AUDIO_ADC` ou `AUDIO_DAC` nem em `app.bin` nem na seção copiada para SRAM (`0x00100000`); o caminho físico de áudio (codec externo vs. interno) permanece **`OPEN`**.
+
+### 6.2 Gatilho de Entrada no Modo OTA (`uboot.boot` / `00_flash.bin` / `app.bin`)
+
+- **`CONFIRMED` — Estrutura `00_flash.bin`, `isd_config` e `update.c` (`app.bin`):**
+  - `00_flash.bin`: cabeçalho Flash de `32` B (`0x0000..0x001F`: `0.01`, `AC792N_STORY`), bloco `0x0020..0x009F` (`128` B) e `uboot.boot.raw` a partir de `0x00a0`.
+  - `03_isd_config_offli`: `PID=AC792N_STORY;`, `VID=0.01;`, `FORCE_4K_ALIGN=YES;`, `DOWNLOAD_MODEL=SERIAL;`, `SERIAL_SEND_KEY=YES;`, `BEFORE_LOADER_WAIT_TIME=150;`.
+  - `app.bin` (`0x1805f4d6..0x1805f52e`, `update.c`): percorre tabela de `11` entradas de `18` B (`[u16 type_id][char name[16]]`) em **`0x180ff200`** buscando **`0x5a0d` (`"usb_hid_ota.bin"` em `0x180ff2b4`)** no cabeçalho de `512` B (validado por `crc16` de `30` B + `memcmp` de `16` B).
+  - `usb_hid_ota.bin` (`0x18005b5a..0x18005b9a`): executa atraso de `200.000` (`0x18005b60`), `"update_reset"` (`0x18007a39`) e `cpu_reset` (`0x180004a2`).
+- **`OPEN` — Gatilho Físico em `uboot.boot`:**
+  - `uboot.boot.raw` (`23.552` B em `00_flash.bin +0x00a0`) segue ofuscado com máscara variável por bloco; a condição física exata (`POWER_PIN` em `0x18007942`, `Comb Key` ou flag em RAM/RTC) que força o `uboot.boot` a entrar diretamente em `usb_hid_ota.bin` (`VID=0x4C4A`, `PID=0x4155`) sem carregar `app.bin` permanece **`OPEN`**.
