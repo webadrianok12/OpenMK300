@@ -85,3 +85,7 @@ Os itens abaixo **não possuem evidência textual** nos binários analisados e p
 1. **Bloqueio de Flash/Escrita:** **NUNCA** executar gravação ou flash via USB, serial ou SPI sem confirmação humana explícita.
 2. **Restrições de Áudio em Tempo Real:** `48000 Hz`, `f32` estrito, blocos de 32 ou 64 amostras, zero `malloc`/locks/I/O dentro de `process` / `process_sample`.
 3. **Orçamento de Memória:** Respeitar a separação entre SRAM interna (caminhos críticos de áudio e stacks `uC/OS`) e SDRAM DDR1 (`0x18000000`, `8 MiB`, modelos `.nam` / IRs / buffers gráficos), medindo consumo real antes de linkar a imagem final.
+4. **Requisito Futuro — Roteamento / Mixer de Áudio (`XLR L/R`, `P10 L/R` e Áudio `USB`):**
+   - **Objetivo funcional:** Permitir roteamento independente ou mixagem/balanço interno entre fontes e saídas físicas (por exemplo, áudio `USB` direcionado para `P10 L/R` e sinal do instrumento processado direcionado para `XLR L/R`, ou mistura configurável tipo mixer).
+   - **Condicionante de silício (`OPEN`):** A separação independente entre `XLR L/R` e `P10 L/R` depende da confirmação futura de canais DAC/`ALNK`/DMA independentes no hardware da MK-300 (se compartilham o mesmo par estéreo analógico na PCB ou se possuem canais/codecs separados).
+   - **Status:** Caminho físico de áudio permanece **`OPEN`** (`FW-11`/`FW-12`) e gravação física permanece **`NO-GO`**; nenhuma alteração em `core-dsp/` ou `fw-mk300/` de áudio será feita antes dessa confirmação.
