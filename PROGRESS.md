@@ -3,11 +3,16 @@
 > Mantenha este arquivo enxuto e factual. Registre apenas decisões, métricas reais e bloqueios para evitar context-rot entre sessões.
 
 ## Estado Atual
-- **Fase ativa:** Fase 3 — Firmware Customizado MK-300 (`fw-mk300/`) + Prévia Visual UI Anagram (`UI-02`)
-- **Última demanda concluída:** `UI-02` (prévia visual e simulador interativo da UI minimalista estilo Anagram no `web-editor/`, validado em `./scripts/verify.sh FW-10` e `vitest`, mantendo `core-dsp/` intacto e gravação física em `NO-GO`)
+- **Fase ativa:** Fase 3 — Firmware Customizado MK-300 (`fw-mk300/`) + Redesign UI Anagram (`UI-02b`)
+- **Última demanda concluída:** `UI-02b` (redesign visual fiel ao estilo Darkglass Anagram no `web-editor/` + alinhamento de `docs/UI_ANAGRAM.md` e `fw-mk300/src/fw_ui.c`, validado em `./scripts/verify.sh FW-10`, mantendo `core-dsp/` intacto e gravação física em `NO-GO`)
 - **Bloqueios abertos:** **Gravação física `NO-GO`** (sem confirmação humana explícita e sem abrir a carcaça): drivers físicos de hardware real pendentes (registradores/bitfields de `ALNK`/`AUDIO_ADC`/`AUDIO_DAC`/DMA, `SFC`, `USB-MIDI`, controlador/resolução LCD e pinout `IO_PORT*` para display/botões/dials); portão `[HITL]` `UI-01` e conferência humana de `WEB-01..WEB-03` pendentes
 
 ## Log de Iterações
+### [2026-12-08] `UI-02b` — Iteração 1/6
+- **Hipótese / Ação:** Refatorada a UI simulada (`web-editor/src/model/anagramUiModel.ts`, `web-editor/src/ui/anagramPreview.ts`, `web-editor/src/styles.css`, `web-editor/tests/ui02_anagram_preview.test.ts`) e alinhados `docs/UI_ANAGRAM.md`, `fw-mk300/src/fw_ui.c` e `fw-mk300/tests/test_fw_ui.c`: (1) removidos `SPLIT`, `MERGE` e `TUNER` dos cards da cadeia principal; divisão `A/B` desenhada como bifurcação visual real entre linhas de sinal (`createForkSvg` + trilhas paralelas `A`/`B`); (2) cards compactos com ícones SVG por tipo de efeito, tipografia forte e LED/borda/opacidade para Ativo vs. Bypass sem textos `ON`/`BYP`; (3) cabeçalho com número/nome do Preset + `S1..S4` em moldura proporcional `480×320` com controles alinhados abaixo da tela e zero indicador de volume. `core-dsp/` intacto; nenhuma gravação em hardware.
+- **Comando de verificação:** `./scripts/verify.sh FW-10` (incluindo `fw-mk300`, `core-dsp`, `pc-harness` e `web-editor` `vitest` + `tsc/vite`)
+- **Resultado:** PASS (`app.bin` `52.352 B` `crc=0xf057`, `.fwsc` `sha256=2fe54a25…`, `test_fw_ui` + todas as suítes `fw-mk300` PASS, `vitest` `6/6` arquivos / `34/34` testes PASS, `tsc --noEmit && vite build` OK; readiness física = `NO-GO`).
+- **Próximo passo:** **PARAR** sem gravar/flashar na MK-300; aguardar inspeção visual humana no navegador e decisão sobre `UI-01` `[HITL]`.
 ### [2026-12-08] `UI-02` — Iteração 1/6
 - **Hipótese / Ação:** Criada prévia visual e simulador interativo da UI minimalista estilo Anagram no `web-editor/`: `src/model/anagramUiModel.ts` (espelhando `fw_ui.h`/`fw_ui.c` e `docs/UI_ANAGRAM.md`, filtrando `empty`, preservando `SPLIT`/`MERGE`/`A`/`B`, Cenas `1`..`4`, `showVolumeIndicator=false`, amostras de `TUNER_TELEMETRY` e exemplos `linear_bass`/`ab_split_bass`), `src/ui/anagramPreview.ts` (painel LCD interativo integrado ao `main.ts` e `styles.css` com botão `Stage UI`, alternância Ativo/Bypass, troca de Cena `1`..`4`, navegação de blocos e Afinador sob demanda) e suíte `tests/ui02_anagram_preview.test.ts`. `core-dsp/` intacto; nenhuma gravação em hardware.
 - **Comando de verificação:** `./scripts/verify.sh FW-10` (incluindo `fw-mk300`, `core-dsp`, `pc-harness` e `web-editor` `vitest` + `tsc/vite`)

@@ -21,7 +21,8 @@ typedef struct {
     bool     saw_tuner_cents;
     bool     saw_scene_2;
     bool     saw_preset;
-    bool     saw_byp;
+    bool     saw_on_byp_text;
+    bool     saw_split_merge_text;
 } MockDisplayLog;
 
 static void mock_begin(void *ctx) {
@@ -65,8 +66,11 @@ static void mock_text(void *ctx, uint16_t x, uint16_t y, const char *text, uint3
     if (strncmp(text, "P2 ", 3) == 0) {
         log->saw_preset = true;
     }
-    if (strcmp(text, "BYP") == 0) {
-        log->saw_byp = true;
+    if (strcmp(text, "BYP") == 0 || strcmp(text, "ON") == 0) {
+        log->saw_on_byp_text = true;
+    }
+    if (strcmp(text, "SPLIT") == 0 || strcmp(text, "MERGE") == 0 || strcmp(text, "TUNER") == 0) {
+        log->saw_split_merge_text = true;
     }
 }
 
@@ -99,6 +103,9 @@ int main(void) {
     assert(snap.has_ab_split == true);
     for (i = 0U; i < snap.block_count; ++i) {
         assert(snap.blocks[i].type != DSP_SLOT_EMPTY);
+        assert(snap.blocks[i].type != DSP_SLOT_SPLIT);
+        assert(snap.blocks[i].type != DSP_SLOT_MERGE);
+        assert(snap.blocks[i].type != DSP_SLOT_TUNER);
     }
 
     /* 2. Alternar ativo vs. bypass + Preset + Cena 1..4 */
@@ -144,7 +151,8 @@ int main(void) {
     assert(log.saw_tuner_cents == false);
     assert(log.saw_scene_2 == true);
     assert(log.saw_preset == true);
-    assert(log.saw_byp == true);
+    assert(log.saw_on_byp_text == false);
+    assert(log.saw_split_merge_text == false);
 
     /* 4. Afinador sob demanda (view dedicada) */
     {

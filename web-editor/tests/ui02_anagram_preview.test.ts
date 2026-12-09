@@ -9,8 +9,8 @@ import {
 } from '../src/model/anagramUiModel.ts';
 import { applySceneToSlots } from '../src/model/chainState.ts';
 
-describe('UI-02: Anagram Minimalist Stage UI Model', () => {
-  it('filters out empty slots and preserves A/B split lanes in ab_split_bass example', () => {
+describe('UI-02b: Anagram Minimalist Signal-Flow UI Model', () => {
+  it('omits empty/split/merge/tuner blocks and builds real A/B flow bifurcation', () => {
     const preset = createAnagramExamplePreset('ab_split_bass');
     const snap = buildAnagramSnapshot({
       view: 'chain',
@@ -24,16 +24,21 @@ describe('UI-02: Anagram Minimalist Stage UI Model', () => {
 
     expect(snap.showVolumeIndicator).toBe(false);
     expect(snap.hasAbSplit).toBe(true);
-    expect(snap.blocks.length).toBe(9);
-    expect(snap.blocks.every((b) => b.type !== 'empty')).toBe(true);
-    expect(snap.blocks.some((b) => b.label === 'SPLIT')).toBe(true);
-    expect(snap.blocks.some((b) => b.label === 'MERGE')).toBe(true);
-    expect(snap.blocks.some((b) => b.lane === 'A')).toBe(true);
-    expect(snap.blocks.some((b) => b.lane === 'B')).toBe(true);
+    expect(snap.blocks.map((b) => b.label)).toEqual(['GATE', 'COMP', 'AMP', 'OCT', 'EQ', 'CAB']);
+    expect(
+      snap.blocks.every(
+        (b) => b.type !== 'empty' && b.type !== 'split' && b.type !== 'merge' && b.type !== 'tuner',
+      ),
+    ).toBe(true);
+
+    expect(snap.flow.preBlocks.map((b) => b.label)).toEqual(['GATE', 'COMP']);
+    expect(snap.flow.laneABlocks.map((b) => b.label)).toEqual(['AMP']);
+    expect(snap.flow.laneBBlocks.map((b) => b.label)).toEqual(['OCT', 'EQ']);
+    expect(snap.flow.postBlocks.map((b) => b.label)).toEqual(['CAB']);
     expect(snap.blocks[0].selected).toBe(true);
   });
 
-  it('supports linear chain without A/B split and omits empty slots', () => {
+  it('supports linear chain without A/B split and omits tuner from main chain', () => {
     const preset = createAnagramExamplePreset('linear_bass');
     const snap = buildAnagramSnapshot({
       view: 'chain',
@@ -46,16 +51,18 @@ describe('UI-02: Anagram Minimalist Stage UI Model', () => {
     });
 
     expect(snap.hasAbSplit).toBe(false);
-    expect(snap.blocks.map((b) => b.label)).toEqual(['GATE', 'COMP', 'AMP', 'CAB', 'TUNER']);
+    expect(snap.blocks.map((b) => b.label)).toEqual(['GATE', 'COMP', 'AMP', 'CAB']);
+    expect(snap.flow.preBlocks.map((b) => b.label)).toEqual(['GATE', 'COMP', 'AMP', 'CAB']);
+    expect(snap.flow.laneABlocks).toEqual([]);
+    expect(snap.flow.laneBBlocks).toEqual([]);
     expect(snap.sceneNumber).toBe(4);
-    expect(snap.selectedVisibleIndex).toBe(4);
-    expect(snap.blocks[4].selected).toBe(true);
+    expect(snap.selectedVisibleIndex).toBe(3);
+    expect(snap.blocks[3].selected).toBe(true);
     expect(snap.showVolumeIndicator).toBe(false);
   });
 
   it('reflects Active vs Bypass toggling across Scenes 1..4', () => {
     const preset = createAnagramExamplePreset('linear_bass');
-    // Scene 2 (index 1): bypass AMP (slot 2)
     preset.scenes[1].bypassedBySlotId[preset.slots[2].id] = true;
     const s2Slots = applySceneToSlots(preset.slots, preset.scenes[1], preset.baseParamsBySlotId);
 

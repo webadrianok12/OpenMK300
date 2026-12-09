@@ -205,7 +205,11 @@ void fw_ui_sync_snapshot(FwUiSnapshot *out) {
 
     for (s = 0U; s < DSP_MAX_SLOTS; ++s) {
         DspSlotType type = chain->slots[s].type;
-        if (type == DSP_SLOT_EMPTY) {
+        if (type == DSP_SLOT_EMPTY || type == DSP_SLOT_SPLIT ||
+            type == DSP_SLOT_MERGE || type == DSP_SLOT_TUNER) {
+            if (type == DSP_SLOT_SPLIT || type == DSP_SLOT_MERGE) {
+                ab_split = true;
+            }
             continue;
         }
         {
@@ -217,8 +221,7 @@ void fw_ui_sync_snapshot(FwUiSnapshot *out) {
             } else if (raw_lane == 2U || type == DSP_SLOT_BRANCH_B) {
                 lane = FW_UI_LANE_B;
             }
-            if (type == DSP_SLOT_SPLIT || type == DSP_SLOT_BRANCH_B ||
-                type == DSP_SLOT_MERGE || lane != FW_UI_LANE_MAIN) {
+            if (type == DSP_SLOT_BRANCH_B || lane != FW_UI_LANE_MAIN) {
                 ab_split = true;
             }
             blk->slot_idx = s;
@@ -411,10 +414,12 @@ static void render_chain_view(const FwUiSnapshot *snap, uint16_t w, uint16_t h) 
             uint32_t lane_col = (blk->lane == FW_UI_LANE_A) ? FW_UI_COLOR_SPLIT_A : FW_UI_COLOR_SPLIT_B;
             g_display_ops.fill_rect(g_display_ops.ctx, x, y, 4U, card_h, lane_col);
         }
+        if (g_display_ops.fill_rect != (void (*)(void *, uint16_t, uint16_t, uint16_t, uint16_t, uint32_t))0) {
+            uint32_t led_col = blk->bypassed ? FW_UI_COLOR_BYPASS : FW_UI_COLOR_ACTIVE;
+            g_display_ops.fill_rect(g_display_ops.ctx, (uint16_t)(x + card_w - 12U), (uint16_t)(y + 8U), 5U, 5U, led_col);
+        }
         if (g_display_ops.draw_text != (void (*)(void *, uint16_t, uint16_t, const char *, uint32_t))0) {
-            g_display_ops.draw_text(g_display_ops.ctx, (uint16_t)(x + 8U), (uint16_t)(y + 10U), blk->label, txt_col);
-            g_display_ops.draw_text(g_display_ops.ctx, (uint16_t)(x + 8U), (uint16_t)(y + 30U),
-                                    blk->bypassed ? "BYP" : "ON", border);
+            g_display_ops.draw_text(g_display_ops.ctx, (uint16_t)(x + 8U), (uint16_t)(y + 20U), blk->label, txt_col);
         }
     }
 }

@@ -9,13 +9,14 @@
 1. **Estética Escura de Alto Contraste para Palco:**
    - Fundo escuro profundo (`#0B0D10`), superfícies discretas (`#161A22`), tipografia clara (`#F4F6FA`) e destaque ativo em verde-menta (`#00E5A8`).
    - Foco em leitura instantânea a distância de palco, sem gradientes decorativos, sombras pesadas ou elementos supérfluos.
-2. **Somente Blocos Presentes na Cadeia:**
-   - A tela principal (`FW_UI_VIEW_CHAIN`) exibe **exclusivamente** os slots da cadeia cujo tipo seja diferente de `DSP_SLOT_EMPTY`.
-   - Slots vazios são omitidos da renderização e da navegação do cursor.
-   - Quando a cadeia contém divisão paralela (`DSP_SLOT_SPLIT`, `DSP_SLOT_BRANCH_B`, `DSP_SLOT_MERGE`), os blocos exibem sua respectiva trilha (`MAIN`, `A` ou `B`) de forma explícita.
-3. **Destaque Ativo vs. Bypass + Preset e Cena (`1` a `4`):**
-   - Cada bloco visível apresenta estado claro **ATIVO** (`!bypassed`, borda/indicador em `#00E5A8`) vs. **BYPASS** (`bypassed`, estilo atenuado em `#2A313D` / `#6E7787`).
-   - O cabeçalho exibe apenas **Preset** (índice/nome) e **Cena (`1` a `4`)** ativa, permitindo alternar ativar/desativar no bloco selecionado.
+2. **Fluxo de Sinal Real (Somente Efeitos Ativos na Cadeia, com Bifurcação `A/B`):**
+   - A tela principal (`FW_UI_VIEW_CHAIN`) exibe **exclusivamente** os blocos de efeito presentes na cadeia, omitindo `DSP_SLOT_EMPTY`, `DSP_SLOT_SPLIT`, `DSP_SLOT_MERGE` e `DSP_SLOT_TUNER` da lista de cards.
+   - O afinador (`TUNER`) só aparece na visualização dedicada sob demanda (`FW_UI_VIEW_TUNER`).
+   - Quando há divisão paralela `A/B`, ela é desenhada como **bifurcação visual real da linha de sinal** (trilha `A` paralela à trilha `B` entre linhas conectoras de entrada e soma), e não como blocos de texto `SPLIT` / `MERGE`.
+3. **Cards Minimalistas (Sem Texto `ON`/`BYP`) + Preset e Cena (`1` a `4`):**
+   - Cada card exibe ícone vetorial minimalista por tipo de efeito e nome curto em tipografia forte.
+   - O estado **ATIVO** vs. **BYPASS** é comunicado pela borda/LED de destaque (`#00E5A8`) e contraste/opacidade, sem textos redundantes `ON`/`BYP`.
+   - O cabeçalho destaca o **Preset** (número + nome) e as cenas **`S1`..`S4`** integradas de forma limpa em moldura proporcional a `480×320`.
 4. **Zero Indicador de Volume na Tela:**
    - **Proibido** exibir barra, medidor ou número de volume na tela da pedaleira.
    - O volume pós-cadeia é controlado exclusivamente pelo **pedal físico de expressão** (`fw_control_set_expr_pedal()`), mantendo a interface limpa.

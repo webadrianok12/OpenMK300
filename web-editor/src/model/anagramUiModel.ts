@@ -33,11 +33,19 @@ export interface AnagramTunerTelemetry {
 
 export interface AnagramVisibleBlock {
   slotIndex: number;
+  visibleIndex: number;
   type: BlockType;
   label: string;
   lane: AnagramLane;
   bypassed: boolean;
   selected: boolean;
+}
+
+export interface AnagramSignalFlow {
+  preBlocks: AnagramVisibleBlock[];
+  laneABlocks: AnagramVisibleBlock[];
+  laneBBlocks: AnagramVisibleBlock[];
+  postBlocks: AnagramVisibleBlock[];
 }
 
 export interface AnagramTunerView {
@@ -58,6 +66,7 @@ export interface AnagramUiSnapshot {
   hasAbSplit: boolean;
   showVolumeIndicator: false;
   blocks: AnagramVisibleBlock[];
+  flow: AnagramSignalFlow;
   selectedVisibleIndex: number;
   tuner: AnagramTunerView;
 }
@@ -93,9 +102,9 @@ export function anagramSlotLabel(type: BlockType): string {
     case 'synth':   return 'SYNTH';
     case 'cab_ir':  return 'CAB';
     case 'amp_nam': return 'AMP';
-    case 'tuner':   return 'TUNER';
-    case 'split':   return 'SPLIT';
-    case 'merge':   return 'MERGE';
+    case 'tuner':
+    case 'split':
+    case 'merge':
     case 'empty':
     default:        return '';
   }
@@ -126,25 +135,60 @@ export function buildAnagramSnapshot(params: {
   tuner: AnagramTunerTelemetry;
 }): AnagramUiSnapshot {
   const blocks: AnagramVisibleBlock[] = [];
-  let hasAbSplit = false;
+  const preBlocks: AnagramVisibleBlock[] = [];
+  const laneABlocks: AnagramVisibleBlock[] = [];
+  const laneBBlocks: AnagramVisibleBlock[] = [];
+  const postBlocks: AnagramVisibleBlock[] = [];
+
+  let splitIdx = params.slots.findIndex((s) => s.type === 'split');
+  let mergeIdx = params.slots.findIndex((s) => s.type === 'merge');
+  let hasAbSplit = splitIdx >= 0 && mergeIdx > splitIdx;
 
   params.slots.forEach((slot, idx) => {
-    if (slot.type === 'empty') {
+    if (
+      slot.type === 'empty' ||
+      slot.type === 'split' ||
+      slot.type === 'merge' ||
+      slot.type === 'tuner'
+    ) {
       return;
     }
+
     const lane: AnagramLane =
       slot.lane === 'A' ? 'A' : slot.lane === 'B' ? 'B' : 'MAIN';
-    if (slot.type === 'split' || slot.type === 'merge' || lane !== 'MAIN') {
+    if (lane !== 'MAIN') {
       hasAbSplit = true;
     }
-    blocks.push({
+
+    const blk: AnagramVisibleBlock = {
       slotIndex: idx,
+      visibleIndex: blocks.length,
       type: slot.type,
       label: anagramSlotLabel(slot.type),
       lane,
       bypassed: slot.bypassed,
       selected: false,
-    });
+    };
+    blocks.push(blk);
+
+    if (hasAbSplit && splitIdx >= 0 && mergeIdx > splitIdx) {
+      if (idx < splitIdx) {
+        preBlocks.push(blk);
+      } else if (idx > mergeIdx) {
+        postBlocks.push(blk);
+      } else if (lane === 'B') {
+        laneBBlocks.push(blk);
+      } else {
+        blk.lane = 'A';
+        laneABlocks.push(blk);
+      }
+    } else if (lane === 'A') {
+      laneABlocks.push(blk);
+    } else if (lane === 'B') {
+      laneBBlocks.push(blk);
+    } else {
+      preBlocks.push(blk);
+    }
   });
 
   let selectedIdx = params.selectedVisibleIndex;
@@ -169,6 +213,12 @@ export function buildAnagramSnapshot(params: {
     hasAbSplit,
     showVolumeIndicator: false,
     blocks,
+    flow: {
+      preBlocks,
+      laneABlocks,
+      laneBBlocks,
+      postBlocks,
+    },
     selectedVisibleIndex: selectedIdx,
     tuner: {
       active: params.tuner.active,
