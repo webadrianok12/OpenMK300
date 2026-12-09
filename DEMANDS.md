@@ -38,5 +38,5 @@ Legenda: `[ ]` Pendente | `[~]` Em andamento | `[x]` Concluída | `[!]` Bloquead
 - [x] `FW-06` Descoberta factual *read-only* de `uboot.boot`, `isd_config.ini` e `app.bin` para mapear clocks, SDRAM e registradores SFC/Flash do `AC792N` sem abrir a carcaça e sem inventar pinos (`docs/FW_DRIVER_DISCOVERY.md`)
 - [x] `FW-07` Driver físico/camada SFC (`FwFlashOps` para `VM`/`USR`, página `256 B` `0x81` / setor `4096 B` `0x20`) + empacotamento/atualização preservando o *boot* oficial (`0x0000–0x5FFF` protegido) ao atualizar apenas a área de aplicação
 - [x] `FW-08` Inicialização de sistema (`startup`/clock/SDRAM `360/250 MHz` @ `0x18000120`) e camada desacoplada de áudio (`FwAudioHwOps` para `ALNK`/`AUDIO_ADC`/`AUDIO_DAC` @ `48000 Hz`, `f32`, DMA blocos 64) integrada à cadeia DSP e volume pós-cadeia
-- [ ] `FW-09` Driver USB-MIDI (`Sinco-Midi` / `wl83_usb_midi`) conectado ao `FwTransportOps` e validação ponta a ponta com `web-editor/` (incluindo `.mknam` + IR)
+- [x] `FW-09` Driver USB-MIDI (`Sinco-Midi` / `wl83_usb_midi`) conectado ao `FwTransportOps` e validação ponta a ponta com `web-editor/` (incluindo `.mknam` + IR)
 - [ ] `FW-10` **[HITL]** Validação final integrada da imagem completa (com *boot* preservado) e plano de gravação segura em hardware real (bloqueio obrigatório: **NUNCA** flashar sem confirmação humana explícita)

@@ -45,6 +45,7 @@ typedef struct {
 
 void fw_control_init(void);
 void fw_control_poll(void);
+void fw_control_service(bool emit_tuner_telemetry);
 void fw_control_handle_frame(const FwSysExMessage *msg);
 
 bool fw_control_select_scene(uint8_t scene_idx);

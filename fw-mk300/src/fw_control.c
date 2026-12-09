@@ -520,6 +520,19 @@ void fw_control_poll(void) {
     fw_upload_apply_pending();
 }
 
+void fw_control_service(bool emit_tuner_telemetry) {
+    static uint8_t s_tuner_seq = 0U;
+    uint32_t pass;
+
+    /* Drena frames SysEx ate o limite de 2048 B por ciclo nao-real-time. */
+    for (pass = 0U; pass < 8U; ++pass) {
+        fw_control_poll();
+    }
+    if (emit_tuner_telemetry) {
+        (void)fw_control_send_tuner_telemetry(s_tuner_seq++);
+    }
+}
+
 void fw_control_default_global(FwGlobalConfig *out) {
     if (out == (FwGlobalConfig *)0) {
         return;

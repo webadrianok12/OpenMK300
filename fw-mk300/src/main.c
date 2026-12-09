@@ -6,6 +6,7 @@
 #include "fw_store.h"
 #include "fw_transport.h"
 #include "fw_upload.h"
+#include "fw_usb_midi.h"
 
 static FwRuntimeInfo g_fw_info = {
     0x4D4B3330UL, /* "MK30" */
@@ -37,7 +38,13 @@ void fw_main(void) {
     fw_hal_init();
     fw_sfc_init();
     fw_audio_init();
+    fw_usb_midi_init();
     fw_transport_init();
+    {
+        FwTransportOps usb_midi_ops;
+        fw_usb_midi_as_transport_ops(&usb_midi_ops);
+        fw_transport_register(&usb_midi_ops);
+    }
     fw_control_init();
     fw_upload_init();
     /* Sem backend de Flash registrado (driver SFC pendente de evidencia): padroes seguros. */
@@ -48,5 +55,5 @@ void fw_main(void) {
         g_audio_block[i] = ((i & 1U) != 0U) ? 0.1f : -0.1f;
     }
     fw_audio_process_block(g_audio_block, FW_AUDIO_BLOCK_FRAMES);
-    fw_control_poll();
+    fw_control_service(false);
 }

@@ -184,6 +184,38 @@ if [[ "$DEMAND" == "FW-08" ]]; then
   exit 0
 fi
 
+# Para FW-09, valida transporte USB-MIDI Sinco-Midi (4B CIN 0x04..0x07), laco de controle e integracao web-editor
+if [[ "$DEMAND" == "FW-09" ]]; then
+  echo "[FW-09] Build limpo pi32v2 + preservacao de boot oficial (0x000000-0x005FFF)..."
+  make -C fw-mk300 clean verify
+  echo "[FW-09] Validando integridade da imagem offline (.fwsc/.ufw)..."
+  "$PYTHON_BIN" fw-mk300/tools/validate_image.py \
+    --fwsc out/fw-mk300/mk300_custom.fwsc --ufw out/fw-mk300/mk300_custom.ufw \
+    --app-bin out/fw-mk300/app.bin --elf out/fw-mk300/mk300_fw.elf --json out/fw09_image_report.json
+  shopt -s nullglob
+  CORE_SRCS=(core-dsp/src/*.c)
+  shopt -u nullglob
+  FWSRC=(fw-mk300/src/fw_sysex.c fw-mk300/src/fw_transport.c fw-mk300/src/fw_usb_midi.c fw-mk300/src/fw_control.c fw-mk300/src/fw_audio.c fw-mk300/src/fw_flash.c fw-mk300/src/fw_hal.c fw-mk300/src/fw_sfc.c fw-mk300/src/fw_store.c fw-mk300/src/fw_upload.c)
+  echo "[FW-09] Testes fw-mk300: test_fw_usb_midi (com fw_main)"
+  gcc -std=c99 -O2 -Wdouble-promotion -Wall -Wextra -Werror -Ifw-mk300/include -Icore-dsp/include \
+    fw-mk300/tests/test_fw_usb_midi.c fw-mk300/src/main.c "${FWSRC[@]}" "${CORE_SRCS[@]}" -lm -o out/test_fw_usb_midi
+  timeout 120 ./out/test_fw_usb_midi
+  for t in test_fw_audio test_fw_storage test_fw_protocol; do
+    echo "[FW-09] Testes fw-mk300: $t"
+    gcc -std=c99 -O2 -Wdouble-promotion -Wall -Wextra -Werror -Ifw-mk300/include -Icore-dsp/include \
+      "fw-mk300/tests/$t.c" "${FWSRC[@]}" "${CORE_SRCS[@]}" -lm -o "out/$t"
+    timeout 120 "./out/$t"
+  done
+  echo "[FW-09] Regressao core-dsp..."
+  gcc -std=c99 -O2 -Wdouble-promotion -Wall -Wextra -Werror -Icore-dsp/include \
+    core-dsp/tests/test_core_dsp.c "${CORE_SRCS[@]}" -o out/test_core_dsp
+  timeout 120 ./out/test_core_dsp
+  echo "[FW-09] Integracao ponta a ponta web-editor <-> fw-mk300 (vitest)..."
+  (cd web-editor && timeout 300 npx vitest run)
+  echo "=== PASS: FW-09 ==="
+  exit 0
+fi
+
 # 2. Auditoria estatica e cross-compile pi32v2 (C99 freestanding, zero double/alloc/soft-float)
 echo "[2/5] Auditando invariantes C99 freestanding / pi32v2 em core-dsp/..."
 if [[ ! -d "core-dsp/src" || ! -d "core-dsp/include" ]]; then
