@@ -6,6 +6,8 @@
  */
 static DspChain g_dsp_chain;
 static FwAudioStats g_audio_stats;
+static FwAudioHwOps g_hw_ops;
+static float g_dma_work_buf[FW_AUDIO_BLOCK_FRAMES];
 
 static void fw_audio_configure_default_rig(DspChain *chain) {
     dsp_amp_nam_params_t nam_p;
@@ -73,12 +75,25 @@ static void fw_audio_configure_default_rig(DspChain *chain) {
 }
 
 void fw_audio_init(void) {
+    uint32_t i;
     dsp_chain_init(&g_dsp_chain);
     fw_audio_configure_default_rig(&g_dsp_chain);
+
+    g_hw_ops.name = "none";
+    g_hw_ops.ctx = (void *)0;
+    g_hw_ops.start_stream = (bool (*)(void *, uint32_t, uint32_t))0;
+    g_hw_ops.stop_stream = (void (*)(void *))0;
+    g_hw_ops.dma_read_block = (bool (*)(void *, float *, uint32_t))0;
+    g_hw_ops.dma_write_block = (bool (*)(void *, const float *, uint32_t))0;
+
+    for (i = 0U; i < FW_AUDIO_BLOCK_FRAMES; ++i) {
+        g_dma_work_buf[i] = 0.0f;
+    }
 
     g_audio_stats.blocks_processed = 0U;
     g_audio_stats.samples_processed = 0U;
     g_audio_stats.nan_clamped_count = 0U;
+    g_audio_stats.dma_xruns = 0U;
     g_audio_stats.last_peak = 0.0f;
     g_audio_stats.post_gain_cur = 1.0f;
     g_audio_stats.post_gain_target = 1.0f;
@@ -87,6 +102,68 @@ void fw_audio_init(void) {
     g_audio_stats.tuner_confidence = 0.0f;
     g_audio_stats.tuner_midi_note = 0;
     g_audio_stats.tuner_active = false;
+    g_audio_stats.hw_registered = false;
+    g_audio_stats.stream_running = false;
+}
+
+void fw_audio_register_hw(const FwAudioHwOps *ops) {
+    fw_audio_stop();
+    if (ops == (const FwAudioHwOps *)0 || ops->start_stream == 0 ||
+        ops->stop_stream == 0 || ops->dma_read_block == 0 || ops->dma_write_block == 0) {
+        g_hw_ops.name = "none";
+        g_hw_ops.ctx = (void *)0;
+        g_hw_ops.start_stream = (bool (*)(void *, uint32_t, uint32_t))0;
+        g_hw_ops.stop_stream = (void (*)(void *))0;
+        g_hw_ops.dma_read_block = (bool (*)(void *, float *, uint32_t))0;
+        g_hw_ops.dma_write_block = (bool (*)(void *, const float *, uint32_t))0;
+        g_audio_stats.hw_registered = false;
+        return;
+    }
+    g_hw_ops.name = ops->name;
+    g_hw_ops.ctx = ops->ctx;
+    g_hw_ops.start_stream = ops->start_stream;
+    g_hw_ops.stop_stream = ops->stop_stream;
+    g_hw_ops.dma_read_block = ops->dma_read_block;
+    g_hw_ops.dma_write_block = ops->dma_write_block;
+    g_audio_stats.hw_registered = true;
+}
+
+bool fw_audio_start(void) {
+    if (!g_audio_stats.hw_registered || g_hw_ops.start_stream == 0) {
+        return false;
+    }
+    if (g_audio_stats.stream_running) {
+        return true;
+    }
+    fw_audio_reset();
+    if (!g_hw_ops.start_stream(g_hw_ops.ctx, FW_AUDIO_SAMPLE_RATE, FW_AUDIO_BLOCK_FRAMES)) {
+        return false;
+    }
+    g_audio_stats.stream_running = true;
+    return true;
+}
+
+void fw_audio_stop(void) {
+    if (g_audio_stats.stream_running && g_hw_ops.stop_stream != 0) {
+        g_hw_ops.stop_stream(g_hw_ops.ctx);
+    }
+    g_audio_stats.stream_running = false;
+}
+
+bool fw_audio_service_dma_block(void) {
+    if (!g_audio_stats.stream_running || g_hw_ops.dma_read_block == 0 || g_hw_ops.dma_write_block == 0) {
+        return false;
+    }
+    if (!g_hw_ops.dma_read_block(g_hw_ops.ctx, g_dma_work_buf, FW_AUDIO_BLOCK_FRAMES)) {
+        g_audio_stats.dma_xruns++;
+        return false;
+    }
+    fw_audio_process_block(g_dma_work_buf, FW_AUDIO_BLOCK_FRAMES);
+    if (!g_hw_ops.dma_write_block(g_hw_ops.ctx, g_dma_work_buf, FW_AUDIO_BLOCK_FRAMES)) {
+        g_audio_stats.dma_xruns++;
+        return false;
+    }
+    return true;
 }
 
 void fw_audio_reset(void) {

@@ -158,6 +158,32 @@ if [[ "$DEMAND" == "FW-07" ]]; then
   exit 0
 fi
 
+# Para FW-08, valida startup/clock/SDRAM, audio 48 kHz/64 amostras desacoplado e integracao DSP/volume pos-cadeia
+if [[ "$DEMAND" == "FW-08" ]]; then
+  echo "[FW-08] Build limpo pi32v2 + preservacao de boot oficial (0x000000-0x005FFF)..."
+  make -C fw-mk300 clean verify
+  echo "[FW-08] Validando integridade da imagem offline (.fwsc/.ufw)..."
+  "$PYTHON_BIN" fw-mk300/tools/validate_image.py \
+    --fwsc out/fw-mk300/mk300_custom.fwsc --ufw out/fw-mk300/mk300_custom.ufw \
+    --app-bin out/fw-mk300/app.bin --elf out/fw-mk300/mk300_fw.elf --json out/fw08_image_report.json
+  shopt -s nullglob
+  CORE_SRCS=(core-dsp/src/*.c)
+  shopt -u nullglob
+  FWSRC=(fw-mk300/src/fw_sysex.c fw-mk300/src/fw_transport.c fw-mk300/src/fw_control.c fw-mk300/src/fw_audio.c fw-mk300/src/fw_flash.c fw-mk300/src/fw_hal.c fw-mk300/src/fw_sfc.c fw-mk300/src/fw_store.c fw-mk300/src/fw_upload.c)
+  for t in test_fw_audio test_fw_storage test_fw_protocol; do
+    echo "[FW-08] Testes fw-mk300: $t"
+    gcc -std=c99 -O2 -Wdouble-promotion -Wall -Wextra -Werror -Ifw-mk300/include -Icore-dsp/include \
+      "fw-mk300/tests/$t.c" "${FWSRC[@]}" "${CORE_SRCS[@]}" -lm -o "out/$t"
+    timeout 120 "./out/$t"
+  done
+  echo "[FW-08] Regressao core-dsp..."
+  gcc -std=c99 -O2 -Wdouble-promotion -Wall -Wextra -Werror -Icore-dsp/include \
+    core-dsp/tests/test_core_dsp.c "${CORE_SRCS[@]}" -o out/test_core_dsp
+  timeout 120 ./out/test_core_dsp
+  echo "=== PASS: FW-08 ==="
+  exit 0
+fi
+
 # 2. Auditoria estatica e cross-compile pi32v2 (C99 freestanding, zero double/alloc/soft-float)
 echo "[2/5] Auditando invariantes C99 freestanding / pi32v2 em core-dsp/..."
 if [[ ! -d "core-dsp/src" || ! -d "core-dsp/include" ]]; then

@@ -11,6 +11,7 @@
 #define FW_SYS_CLK_HZ          360000000UL
 #define FW_LSB_CLK_HZ          60000000UL
 #define FW_SFC_CLK_HZ          96000000UL
+#define FW_SDRAM_CLK_HZ        250000000UL
 
 #define FW_SDRAM_BASE          0x18000000UL
 #define FW_SDRAM_SIZE_BYTES    (8UL * 1024UL * 1024UL)

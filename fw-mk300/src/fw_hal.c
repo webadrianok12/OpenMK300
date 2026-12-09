@@ -4,9 +4,17 @@
 
 static FwHalOps g_hal_ops;
 static FwHalStatus g_hal_status;
+static FwBootClockSdramInfo g_boot_clocks;
 static bool g_hal_registered;
 
 void fw_hal_init(void) {
+    g_boot_clocks.sys_clk_hz = (uint32_t)FW_SYS_CLK_HZ;
+    g_boot_clocks.lsb_clk_hz = (uint32_t)FW_LSB_CLK_HZ;
+    g_boot_clocks.sfc_clk_hz = (uint32_t)FW_SFC_CLK_HZ;
+    g_boot_clocks.sdram_clk_hz = (uint32_t)FW_SDRAM_CLK_HZ;
+    g_boot_clocks.sdram_base = (uint32_t)FW_SDRAM_BASE;
+    g_boot_clocks.sdram_size_bytes = (uint32_t)FW_SDRAM_SIZE_BYTES;
+    g_boot_clocks.app_entry_addr = (uint32_t)FW_APP_ENTRY_ADDR;
     g_hal_registered = false;
     g_hal_ops.ctx = (void *)0;
     g_hal_ops.init_clocks_sdram = (bool (*)(void *))0;
@@ -50,6 +58,10 @@ void fw_hal_register(const FwHalOps *ops) {
 
 const FwHalStatus *fw_hal_get_status(void) {
     return &g_hal_status;
+}
+
+const FwBootClockSdramInfo *fw_hal_get_boot_clocks(void) {
+    return &g_boot_clocks;
 }
 
 void fw_hal_set_flash_write_blocked(bool blocked) {
