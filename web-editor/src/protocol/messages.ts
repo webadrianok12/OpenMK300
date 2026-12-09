@@ -1,5 +1,5 @@
 import { BLOCK_DEFINITIONS } from '../model/dspSchema.ts';
-import type { SlotState } from '../model/chainState.ts';
+import type { SceneSnapshot, SlotState } from '../model/chainState.ts';
 import { encodeSysExFrame } from './sysex7bit.ts';
 
 export enum MsgType {
@@ -11,6 +11,8 @@ export enum MsgType {
   SLOT_SET_TYPE = 0x13,
   SCENE_SELECT = 0x20,
   CHAIN_SYNC = 0x21,
+  PRESET_DUMP_REQ = 0x22,
+  PRESET_DUMP_DATA = 0x23,
   NAM_UPLOAD_META = 0x30,
   IR_UPLOAD_META = 0x31,
   NAM_UPLOAD_CHUNK = 0x32,
@@ -187,4 +189,33 @@ export function buildUploadChunkFrames(
   }
 
   return frames;
+}
+
+export function buildPresetDumpReqFrame(seq: number): Uint8Array {
+  return encodeSysExFrame(MsgType.PRESET_DUMP_REQ, seq);
+}
+
+export function buildPresetDumpDataFrame(
+  seq: number,
+  presetName: string,
+  activeScene: number,
+  slots: SlotState[],
+  scenes: SceneSnapshot[],
+): Uint8Array {
+  const json = JSON.stringify({
+    schemaVersion: 1,
+    name: presetName,
+    activeScene,
+    slots,
+    scenes,
+  });
+  const payload = new TextEncoder().encode(json);
+  return encodeSysExFrame(MsgType.PRESET_DUMP_DATA, seq, payload);
+}
+
+export function parsePresetDumpDataPayload(payload: Uint8Array): string {
+  if (payload.length === 0) {
+    throw new Error('PRESET_DUMP_DATA payload is empty');
+  }
+  return new TextDecoder().decode(payload);
 }

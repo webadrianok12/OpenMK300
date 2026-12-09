@@ -731,3 +731,111 @@ input {
   padding: 2px 0;
   border-bottom: 1px solid rgba(255, 255, 255, 0.03);
 }
+
+.log-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border-hairline);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.log-err {
+  color: var(--status-err);
+}
+
+.log-tx {
+  color: #7dd3fc;
+}
+
+.log-rx {
+  color: var(--status-ok);
+}
+
+.log-sys {
+  color: var(--status-warn);
+}
+
+.preset-title-btn {
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 3px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.preset-title-btn:hover {
+  border-color: var(--border-strong);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.preset-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.mini-btn {
+  padding: 3px 8px;
+  font-size: 11px;
+}
+
+.file-btn input {
+  display: none;
+}
+
+.scene-util-btn {
+  background: transparent;
+  border: 1px solid var(--border-hairline);
+  color: var(--text-secondary);
+  border-radius: 6px;
+  padding: 4px 7px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.scene-util-btn:hover {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+.transport-detail {
+  font-size: 10px;
+  color: var(--text-secondary);
+  max-width: 170px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 960px) {
+  .topbar {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .brand,
+  .scene-bar,
+  .topbar-actions {
+    flex-wrap: wrap;
+  }
+
+  .transport-detail {
+    max-width: 120px;
+  }
+
+  .chain-track {
+    overflow-x: auto;
+    padding-bottom: 10px;
+  }
+
+  .inspector-dock {
+    padding: 12px;
+  }
+}

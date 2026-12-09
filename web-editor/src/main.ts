@@ -12,12 +12,15 @@ import {
   createDefaultScenes,
   getParamIndex,
   normalizeLanes,
+  renameScene,
   reorderSlots,
+  resetScene,
   type SceneSnapshot,
   type SlotState,
   toggleParallelSplit,
   validateChain,
 } from './model/chainState.ts';
+import { exportPresetJson, importPresetJson } from './model/presetSerializer.ts';
 import { prepareWavIrForUpload, type PreparedIrPayload } from './model/irResampler.ts';
 import {
   type NamValidationResult,
@@ -33,6 +36,8 @@ import {
   buildIrUploadMetaFrame,
   buildNamUploadMetaFrame,
   buildParamSetLiveFrame,
+  buildPresetDumpDataFrame,
+  buildPresetDumpReqFrame,
   buildSceneSelectFrame,
   buildSlotBypassFrame,
   buildSlotReorderFrame,
@@ -40,6 +45,7 @@ import {
   buildUploadChunkFrames,
   MsgType,
   msgTypeName,
+  parsePresetDumpDataPayload,
 } from './protocol/messages.ts';
 import { decodeSysExFrame, encodeSysExFrame } from './protocol/sysex7bit.ts';
 import { MockTransport } from './transport/MockTransport.ts';
@@ -54,7 +60,13 @@ import { WebSerialTransport } from './transport/WebSerialTransport.ts';
 import { renderPedalSvg } from './ui/pedalArtwork.ts';
 import { createPolyTuneDisplay, createRotaryKnob } from './ui/rotaryKnob.ts';
 
+interface LogEntry {
+  dir: 'TX' | 'RX' | 'SYS' | 'ERR';
+  text: string;
+}
+
 interface AppState {
+  presetName: string;
   slots: SlotState[];
   baseParamsBySlotId: Record<string, Record<string, number>>;
   scenes: SceneSnapshot[];
@@ -65,13 +77,16 @@ interface AppState {
   transportDetail: string;
   seq: number;
   showLog: boolean;
-  logs: string[];
+  logs: LogEntry[];
+  protocolErrorCount: number;
   namResult: NamValidationResult | null;
   namPayload: PreparedNamPayload | null;
   namUploadPct: number | null;
+  namTransferConfirmed: boolean;
   irResult: WavIrValidationResult | null;
   irPayload: PreparedIrPayload | null;
   irUploadPct: number | null;
+  irTransferConfirmed: boolean;
   dragFromIndex: number | null;
 }
 
@@ -85,6 +100,7 @@ const transportManager = new TransportManager(adapters);
 
 const initialSlots = createDefaultChain();
 const state: AppState = {
+  presetName: 'Bass Modern Rig',
   slots: initialSlots,
   baseParamsBySlotId: captureBaseParams(initialSlots),
   scenes: createDefaultScenes(initialSlots),
@@ -96,19 +112,26 @@ const state: AppState = {
   seq: 1,
   showLog: false,
   logs: [],
+  protocolErrorCount: 0,
   namResult: null,
   namPayload: null,
   namUploadPct: null,
+  namTransferConfirmed: false,
   irResult: null,
   irPayload: null,
   irUploadPct: null,
+  irTransferConfirmed: false,
   dragFromIndex: null,
 };
 
-function pushLog(dir: 'TX' | 'RX' | 'SYS', text: string): void {
+const ackWaiters = new Map<number, { resolve: () => void; reject: (err: Error) => void }>();
+let presetDumpWaiter: { resolve: () => void; reject: (err: Error) => void } | null = null;
+
+function pushLog(dir: LogEntry['dir'], text: string): void {
   const ts = new Date().toLocaleTimeString('en-US', { hour12: false });
-  state.logs.unshift(`[${ts}] ${dir} ${text}`);
-  if (state.logs.length > 40) state.logs.length = 40;
+  state.logs.unshift({ dir, text: `[${ts}] ${dir} ${text}` });
+  if (dir === 'ERR') state.protocolErrorCount += 1;
+  if (state.logs.length > 60) state.logs.length = 60;
 }
 
 function nextSeq(): number {
@@ -118,14 +141,50 @@ function nextSeq(): number {
 }
 
 async function sendFrame(frame: Uint8Array, label: string): Promise<void> {
-  if (transportManager.getStatus() !== 'connected') return;
+  if (transportManager.getStatus() !== 'connected') {
+    pushLog('ERR', `TX blocked (disconnected): ${label}`);
+    return;
+  }
   try {
     pushLog('TX', `${label} (${frame.length}B)`);
     await transportManager.send(frame);
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Send failed';
-    pushLog('SYS', `ERR: ${msg}`);
+    pushLog('ERR', `TX failed: ${msg}`);
   }
+}
+
+async function sendFrameWithAck(
+  frame: Uint8Array,
+  seq: number,
+  label: string,
+  timeoutMs = 1500,
+): Promise<void> {
+  if (transportManager.getStatus() !== 'connected') {
+    throw new Error('Transport not connected');
+  }
+  const ackPromise = new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      ackWaiters.delete(seq);
+      const err = new Error(`ACK timeout for ${label} (seq=${seq})`);
+      pushLog('ERR', err.message);
+      reject(err);
+    }, timeoutMs);
+    ackWaiters.set(seq, {
+      resolve: () => {
+        clearTimeout(timer);
+        resolve();
+      },
+      reject: (err) => {
+        clearTimeout(timer);
+        reject(err);
+      },
+    });
+  });
+
+  pushLog('TX', `${label} (${frame.length}B)`);
+  await transportManager.send(frame);
+  await ackPromise;
 }
 
 const liveParamScheduler = new LiveParamScheduler(25, (slotIndex, paramIndex, value) => {
@@ -146,8 +205,37 @@ transportManager.onMessage((frame) => {
   try {
     const dec = decodeSysExFrame(frame);
     pushLog('RX', `${msgTypeName(dec.msgType)} seq=${dec.seq}`);
-  } catch {
-    pushLog('RX', `RAW (${frame.length}B)`);
+
+    if (dec.msgType === MsgType.ACK) {
+      const waiter = ackWaiters.get(dec.seq);
+      if (waiter) {
+        ackWaiters.delete(dec.seq);
+        waiter.resolve();
+      }
+    } else if (dec.msgType === MsgType.NACK) {
+      const err = new Error(`Device NACK (seq=${dec.seq})`);
+      pushLog('ERR', err.message);
+      const waiter = ackWaiters.get(dec.seq);
+      if (waiter) {
+        ackWaiters.delete(dec.seq);
+        waiter.reject(err);
+      }
+    } else if (dec.msgType === MsgType.PRESET_DUMP_DATA) {
+      const json = parsePresetDumpDataPayload(dec.payload);
+      const imported = importPresetJson(json);
+      state.presetName = imported.name;
+      state.slots = imported.slots;
+      state.baseParamsBySlotId = imported.baseParamsBySlotId;
+      state.scenes = imported.scenes;
+      state.activeScene = imported.activeScene;
+      pushLog('SYS', `Preset "${imported.name}" loaded from device`);
+      presetDumpWaiter?.resolve();
+      presetDumpWaiter = null;
+      render();
+    }
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Invalid SysEx / CRC error';
+    pushLog('ERR', `RX Protocol Error: ${msg} (${frame.length}B)`);
   }
   if (state.showLog) render();
 });
@@ -255,38 +343,172 @@ async function uploadNamToDevice(): Promise<void> {
   if (!state.namPayload) return;
   const { archCode, weightCount, bytes } = state.namPayload;
   state.namUploadPct = 0;
+  state.namTransferConfirmed = false;
   render();
 
-  await sendFrame(
-    buildNamUploadMetaFrame(nextSeq(), archCode, weightCount, bytes.length),
-    `NAM_UPLOAD_META(weights=${weightCount}, bytes=${bytes.length})`,
-  );
+  try {
+    const metaSeq = nextSeq();
+    await sendFrameWithAck(
+      buildNamUploadMetaFrame(metaSeq, archCode, weightCount, bytes.length),
+      metaSeq,
+      `NAM_UPLOAD_META(weights=${weightCount}, bytes=${bytes.length})`,
+    );
 
-  const chunks = buildUploadChunkFrames(MsgType.NAM_UPLOAD_CHUNK, nextSeq(), bytes, 128);
-  for (let i = 0; i < chunks.length; i++) {
-    await sendFrame(chunks[i], `NAM_CHUNK(${i + 1}/${chunks.length})`);
-    state.namUploadPct = Math.round(((i + 1) / Math.max(1, chunks.length)) * 100);
-    if (i % 4 === 0 || i === chunks.length - 1) render();
+    const startSeq = nextSeq();
+    const chunks = buildUploadChunkFrames(MsgType.NAM_UPLOAD_CHUNK, startSeq, bytes, 128);
+    state.seq = (startSeq + chunks.length) & 0xff;
+    for (let i = 0; i < chunks.length; i++) {
+      const chunkSeq = (startSeq + i) & 0xff;
+      await sendFrameWithAck(chunks[i], chunkSeq, `NAM_CHUNK(${i + 1}/${chunks.length})`);
+      state.namUploadPct = Math.round(((i + 1) / Math.max(1, chunks.length)) * 100);
+      if (i % 4 === 0 || i === chunks.length - 1) render();
+    }
+    state.namTransferConfirmed = true;
+    pushLog('SYS', `NAM transfer confirmed (${weightCount} weights, CRC-16 OK)`);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'NAM transfer failed';
+    pushLog('ERR', `NAM upload aborted: ${msg}`);
+    state.namUploadPct = null;
   }
+  render();
 }
 
 async function uploadIrToDevice(): Promise<void> {
   if (!state.irPayload) return;
   const { targetSampleRate, sampleCount, bytes } = state.irPayload;
   state.irUploadPct = 0;
+  state.irTransferConfirmed = false;
   render();
 
-  await sendFrame(
-    buildIrUploadMetaFrame(nextSeq(), targetSampleRate, sampleCount, bytes.length),
-    `IR_UPLOAD_META(${targetSampleRate}Hz, ${sampleCount}smp)`,
-  );
+  try {
+    const metaSeq = nextSeq();
+    await sendFrameWithAck(
+      buildIrUploadMetaFrame(metaSeq, targetSampleRate, sampleCount, bytes.length),
+      metaSeq,
+      `IR_UPLOAD_META(${targetSampleRate}Hz, ${sampleCount}smp)`,
+    );
 
-  const chunks = buildUploadChunkFrames(MsgType.IR_UPLOAD_CHUNK, nextSeq(), bytes, 128);
-  for (let i = 0; i < chunks.length; i++) {
-    await sendFrame(chunks[i], `IR_CHUNK(${i + 1}/${chunks.length})`);
-    state.irUploadPct = Math.round(((i + 1) / Math.max(1, chunks.length)) * 100);
-    if (i % 4 === 0 || i === chunks.length - 1) render();
+    const startSeq = nextSeq();
+    const chunks = buildUploadChunkFrames(MsgType.IR_UPLOAD_CHUNK, startSeq, bytes, 128);
+    state.seq = (startSeq + chunks.length) & 0xff;
+    for (let i = 0; i < chunks.length; i++) {
+      const chunkSeq = (startSeq + i) & 0xff;
+      await sendFrameWithAck(chunks[i], chunkSeq, `IR_CHUNK(${i + 1}/${chunks.length})`);
+      state.irUploadPct = Math.round(((i + 1) / Math.max(1, chunks.length)) * 100);
+      if (i % 4 === 0 || i === chunks.length - 1) render();
+    }
+    state.irTransferConfirmed = true;
+    pushLog('SYS', `IR transfer confirmed (${targetSampleRate}Hz, ${sampleCount}smp, CRC-16 OK)`);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'IR transfer failed';
+    pushLog('ERR', `IR upload aborted: ${msg}`);
+    state.irUploadPct = null;
   }
+  render();
+}
+
+async function pushPresetToDevice(): Promise<void> {
+  liveParamScheduler.flushAll();
+  const seq = nextSeq();
+  try {
+    await sendFrameWithAck(
+      buildPresetDumpDataFrame(seq, state.presetName, state.activeScene, state.slots, state.scenes),
+      seq,
+      `PRESET_DUMP_DATA("${state.presetName}")`,
+    );
+    await syncFullChain();
+    pushLog('SYS', `Preset "${state.presetName}" pushed to device`);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Push preset failed';
+    pushLog('ERR', msg);
+  }
+  render();
+}
+
+async function pullPresetFromDevice(): Promise<void> {
+  if (transportManager.getStatus() !== 'connected') {
+    pushLog('ERR', 'Cannot pull preset: transport disconnected');
+    render();
+    return;
+  }
+  const seq = nextSeq();
+  const dumpPromise = new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      presetDumpWaiter = null;
+      const err = new Error('PRESET_DUMP_REQ timeout');
+      pushLog('ERR', err.message);
+      reject(err);
+    }, 1500);
+    presetDumpWaiter = {
+      resolve: () => {
+        clearTimeout(timer);
+        resolve();
+      },
+      reject: (err) => {
+        clearTimeout(timer);
+        reject(err);
+      },
+    };
+  });
+  await sendFrame(buildPresetDumpReqFrame(seq), 'PRESET_DUMP_REQ');
+  try {
+    await dumpPromise;
+  } catch {
+    // Error already logged
+  }
+  render();
+}
+
+function handleExportPreset(): void {
+  liveParamScheduler.flushAll();
+  const json = exportPresetJson(state.presetName, state.activeScene, state.slots, state.scenes);
+  const blob = new Blob([json], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const slug = state.presetName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'preset';
+  a.href = url;
+  a.download = `${slug}.mk300.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+  pushLog('SYS', `Exported ${a.download}`);
+  render();
+}
+
+async function handleImportPresetFile(file: File): Promise<void> {
+  try {
+    const text = await file.text();
+    const imported = importPresetJson(text);
+    state.presetName = imported.name;
+    state.slots = imported.slots;
+    state.baseParamsBySlotId = imported.baseParamsBySlotId;
+    state.scenes = imported.scenes;
+    state.activeScene = imported.activeScene;
+    pushLog('SYS', `Imported preset "${imported.name}"`);
+    await pushPresetToDevice();
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Invalid preset file';
+    pushLog('ERR', `Import failed: ${msg}`);
+  }
+  render();
+}
+
+function handleRenameScene(sceneIndex: number): void {
+  const current = state.scenes[sceneIndex]?.name ?? `Scene ${sceneIndex + 1}`;
+  const next = window.prompt(`Rename Scene ${sceneIndex + 1}:`, current);
+  if (next === null) return;
+  state.scenes = renameScene(state.scenes, sceneIndex, next);
+  pushLog('SYS', `Scene ${sceneIndex + 1} renamed to "${state.scenes[sceneIndex].name}"`);
+  render();
+}
+
+function handleResetScene(sceneIndex: number): void {
+  state.scenes = resetScene(state.scenes, sceneIndex, state.slots);
+  if (state.activeScene === sceneIndex) {
+    state.slots = applySceneToSlots(state.slots, state.scenes[sceneIndex], state.baseParamsBySlotId);
+  }
+  pushLog('SYS', `Scene ${sceneIndex + 1} reset`);
+  void syncFullChain();
+  render();
 }
 
 function attachDragHandlers(el: HTMLElement, index: number): void {
@@ -505,6 +727,7 @@ function renderTone3000Card(kind: 'nam' | 'ir'): HTMLElement {
       const text = await file.text();
       state.namResult = validateNamJson(text, file.name);
       state.namUploadPct = null;
+      state.namTransferConfirmed = false;
       state.namPayload = state.namResult.valid
         ? prepareNamForUpload(text, file.name)
         : null;
@@ -512,6 +735,7 @@ function renderTone3000Card(kind: 'nam' | 'ir'): HTMLElement {
       const buf = await file.arrayBuffer();
       state.irResult = validateWavIr(buf, file.name);
       state.irUploadPct = null;
+      state.irTransferConfirmed = false;
       state.irPayload = state.irResult.valid ? await prepareWavIrForUpload(buf) : null;
     }
     render();
@@ -524,12 +748,11 @@ function renderTone3000Card(kind: 'nam' | 'ir'): HTMLElement {
     const sendBtn = document.createElement('button');
     sendBtn.type = 'button';
     sendBtn.className = 'ghost-btn active';
-    sendBtn.textContent =
-      state.namUploadPct === 100
-        ? 'Sent to MK-300'
-        : state.namUploadPct !== null
-          ? `Sending ${state.namUploadPct}%`
-          : 'Send .nam';
+    sendBtn.textContent = state.namTransferConfirmed
+      ? 'Sent to MK-300 (CRC OK)'
+      : state.namUploadPct !== null
+        ? `Sending ${state.namUploadPct}%`
+        : 'Send .nam';
     sendBtn.addEventListener('click', () => void uploadNamToDevice());
     actions.append(sendBtn);
   }
@@ -538,14 +761,13 @@ function renderTone3000Card(kind: 'nam' | 'ir'): HTMLElement {
     const sendBtn = document.createElement('button');
     sendBtn.type = 'button';
     sendBtn.className = 'ghost-btn active';
-    sendBtn.textContent =
-      state.irUploadPct === 100
-        ? 'Sent to MK-300'
-        : state.irUploadPct !== null
-          ? `Sending ${state.irUploadPct}%`
-          : state.irPayload.resampled
-            ? 'Resample 48k & Send'
-            : 'Send IR';
+    sendBtn.textContent = state.irTransferConfirmed
+      ? 'Sent to MK-300 (CRC OK)'
+      : state.irUploadPct !== null
+        ? `Sending ${state.irUploadPct}%`
+        : state.irPayload.resampled
+          ? 'Resample 48k & Send'
+          : 'Send IR';
     sendBtn.addEventListener('click', () => void uploadIrToDevice());
     actions.append(sendBtn);
   }
@@ -823,10 +1045,63 @@ function render(): void {
 
   const brand = document.createElement('div');
   brand.className = 'brand';
-  brand.innerHTML = `
-    <span class="brand-mark">MK-300</span>
-    <span class="preset-title">Bass Modern Rig</span>
-  `;
+
+  const brandMark = document.createElement('span');
+  brandMark.className = 'brand-mark';
+  brandMark.textContent = 'MK-300';
+
+  const presetTitleBtn = document.createElement('button');
+  presetTitleBtn.type = 'button';
+  presetTitleBtn.className = 'preset-title-btn';
+  presetTitleBtn.title = 'Click to rename preset';
+  presetTitleBtn.textContent = state.presetName;
+  presetTitleBtn.addEventListener('click', () => {
+    const next = window.prompt('Preset name:', state.presetName);
+    if (next && next.trim()) {
+      state.presetName = next.trim().slice(0, 32);
+      render();
+    }
+  });
+
+  const presetTools = document.createElement('div');
+  presetTools.className = 'preset-tools';
+
+  const exportBtn = document.createElement('button');
+  exportBtn.type = 'button';
+  exportBtn.className = 'ghost-btn mini-btn';
+  exportBtn.textContent = 'Export';
+  exportBtn.title = 'Export preset (.mk300.json)';
+  exportBtn.addEventListener('click', () => handleExportPreset());
+
+  const importLabel = document.createElement('label');
+  importLabel.className = 'ghost-btn mini-btn file-btn';
+  importLabel.textContent = 'Import';
+  importLabel.title = 'Import preset (.mk300.json)';
+  const importInput = document.createElement('input');
+  importInput.type = 'file';
+  importInput.accept = '.json,.mk300.json';
+  importInput.addEventListener('change', () => {
+    const file = importInput.files?.[0];
+    if (file) void handleImportPresetFile(file);
+  });
+  importLabel.append(importInput);
+
+  const pullBtn = document.createElement('button');
+  pullBtn.type = 'button';
+  pullBtn.className = 'ghost-btn mini-btn';
+  pullBtn.textContent = 'Pull';
+  pullBtn.title = 'Request full preset from device via SysEx';
+  pullBtn.addEventListener('click', () => void pullPresetFromDevice());
+
+  const pushBtn = document.createElement('button');
+  pushBtn.type = 'button';
+  pushBtn.className = 'ghost-btn mini-btn';
+  pushBtn.textContent = 'Push';
+  pushBtn.title = 'Send full preset to device via SysEx';
+  pushBtn.addEventListener('click', () => void pushPresetToDevice());
+
+  presetTools.append(exportBtn, importLabel, pullBtn, pushBtn);
+  brand.append(brandMark, presetTitleBtn, presetTools);
 
   // 4-Scene Bar
   const sceneBar = document.createElement('nav');
@@ -837,9 +1112,27 @@ function render(): void {
     btn.type = 'button';
     btn.className = `scene-btn ${idx === state.activeScene ? 'active' : ''}`;
     btn.textContent = `${idx + 1} · ${sc.name}`;
+    btn.title = 'Click to select · Double-click to rename';
     btn.addEventListener('click', () => selectScene(idx));
+    btn.addEventListener('dblclick', () => handleRenameScene(idx));
     sceneBar.append(btn);
   });
+
+  const renameSceneBtn = document.createElement('button');
+  renameSceneBtn.type = 'button';
+  renameSceneBtn.className = 'scene-util-btn';
+  renameSceneBtn.textContent = '✎';
+  renameSceneBtn.title = `Rename Scene ${state.activeScene + 1}`;
+  renameSceneBtn.addEventListener('click', () => handleRenameScene(state.activeScene));
+
+  const resetSceneBtn = document.createElement('button');
+  resetSceneBtn.type = 'button';
+  resetSceneBtn.className = 'scene-util-btn';
+  resetSceneBtn.textContent = '↺';
+  resetSceneBtn.title = `Reset Scene ${state.activeScene + 1}`;
+  resetSceneBtn.addEventListener('click', () => handleResetScene(state.activeScene));
+
+  sceneBar.append(renameSceneBtn, resetSceneBtn);
 
   // Transport & Log Toggle
   const actions = document.createElement('div');
@@ -866,12 +1159,37 @@ function render(): void {
     void connectTransport(sel.value as TransportKind);
   });
 
-  pill.append(dot, sel);
+  const detailSpan = document.createElement('span');
+  detailSpan.className = 'transport-detail';
+  detailSpan.textContent = state.transportDetail;
+
+  pill.append(dot, sel, detailSpan);
+
+  if (state.transportKind === 'webmidi') {
+    const midiAdapter = adapters.webmidi as WebMidiTransport;
+    const ports = midiAdapter.listPorts();
+    if (ports.outputs.length > 1) {
+      const portSel = document.createElement('select');
+      portSel.className = 'transport-select';
+      portSel.setAttribute('aria-label', 'MIDI Output Port');
+      for (const p of ports.outputs) {
+        const opt = document.createElement('option');
+        opt.value = p.id;
+        opt.textContent = p.name;
+        portSel.append(opt);
+      }
+      portSel.addEventListener('change', () => {
+        midiAdapter.selectPorts(portSel.value);
+      });
+      pill.append(portSel);
+    }
+  }
 
   const logBtn = document.createElement('button');
   logBtn.type = 'button';
   logBtn.className = `ghost-btn ${state.showLog ? 'active' : ''}`;
-  logBtn.textContent = 'SysEx Log';
+  logBtn.textContent =
+    state.protocolErrorCount > 0 ? `SysEx Log (${state.protocolErrorCount} err)` : 'SysEx Log';
   logBtn.addEventListener('click', () => {
     state.showLog = !state.showLog;
     render();
@@ -885,10 +1203,36 @@ function render(): void {
   if (state.showLog) {
     const logBox = document.createElement('aside');
     logBox.className = 'protocol-log';
-    logBox.innerHTML =
-      state.logs.length > 0
-        ? state.logs.map((l) => `<div class="log-line">${l}</div>`).join('')
-        : '<div class="log-line">No SysEx frames yet.</div>';
+
+    const logHeader = document.createElement('div');
+    logHeader.className = 'log-header';
+    const logTitle = document.createElement('span');
+    logTitle.textContent = `SysEx / Protocol Diagnostics · Errors: ${state.protocolErrorCount}`;
+    const clearBtn = document.createElement('button');
+    clearBtn.type = 'button';
+    clearBtn.className = 'ghost-btn mini-btn';
+    clearBtn.textContent = 'Clear';
+    clearBtn.addEventListener('click', () => {
+      state.logs = [];
+      state.protocolErrorCount = 0;
+      render();
+    });
+    logHeader.append(logTitle, clearBtn);
+    logBox.append(logHeader);
+
+    if (state.logs.length > 0) {
+      for (const entry of state.logs) {
+        const line = document.createElement('div');
+        line.className = `log-line log-${entry.dir.toLowerCase()}`;
+        line.textContent = entry.text;
+        logBox.append(line);
+      }
+    } else {
+      const emptyLine = document.createElement('div');
+      emptyLine.className = 'log-line';
+      emptyLine.textContent = 'No SysEx frames yet.';
+      logBox.append(emptyLine);
+    }
     shell.append(logBox);
   }
 

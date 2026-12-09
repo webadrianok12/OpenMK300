@@ -1,8 +1,10 @@
 import {
+  buildPresetDumpDataFrame,
   MsgType,
   parseChainSyncPayload,
   parseParamSetLivePayload,
 } from '../protocol/messages.ts';
+import { createDefaultChain, createDefaultScenes } from '../model/chainState.ts';
 import { decodeSysExFrame, encodeSysExFrame } from '../protocol/sysex7bit.ts';
 import type {
   TransportAdapter,
@@ -15,7 +17,14 @@ export interface MockDeviceState {
   activeScene: number;
   syncedSlots: number;
   namChunksReceived: number;
+  namExpectedBytes: number;
+  namReceivedBytes: number;
+  namTransferComplete: boolean;
   irChunksReceived: number;
+  irExpectedBytes: number;
+  irReceivedBytes: number;
+  irTransferComplete: boolean;
+  storedPresetPayload: Uint8Array | null;
   lastParamUpdate: { slotIndex: number; paramIndex: number; value: number } | null;
   rxCount: number;
 }
@@ -35,7 +44,14 @@ export class MockTransport implements TransportAdapter {
     activeScene: 0,
     syncedSlots: 0,
     namChunksReceived: 0,
+    namExpectedBytes: 0,
+    namReceivedBytes: 0,
+    namTransferComplete: false,
     irChunksReceived: 0,
+    irExpectedBytes: 0,
+    irReceivedBytes: 0,
+    irTransferComplete: false,
+    storedPresetPayload: null,
     lastParamUpdate: null,
     rxCount: 0,
   };
@@ -101,8 +117,49 @@ export class MockTransport implements TransportAdapter {
           );
           break;
         }
+        case MsgType.PRESET_DUMP_DATA: {
+          this.deviceState.storedPresetPayload = new Uint8Array(decoded.payload);
+          this.emitMessage(
+            encodeSysExFrame(MsgType.ACK, decoded.seq, new Uint8Array([decoded.msgType])),
+          );
+          break;
+        }
+        case MsgType.PRESET_DUMP_REQ: {
+          if (this.deviceState.storedPresetPayload) {
+            this.emitMessage(
+              encodeSysExFrame(
+                MsgType.PRESET_DUMP_DATA,
+                decoded.seq,
+                this.deviceState.storedPresetPayload,
+              ),
+            );
+          } else {
+            const defaultSlots = createDefaultChain();
+            const defaultScenes = createDefaultScenes(defaultSlots);
+            this.emitMessage(
+              buildPresetDumpDataFrame(
+                decoded.seq,
+                'Bass Modern Rig',
+                this.deviceState.activeScene,
+                defaultSlots,
+                defaultScenes,
+              ),
+            );
+          }
+          break;
+        }
         case MsgType.NAM_UPLOAD_META: {
           this.deviceState.namChunksReceived = 0;
+          this.deviceState.namReceivedBytes = 0;
+          this.deviceState.namTransferComplete = false;
+          this.deviceState.namExpectedBytes =
+            decoded.payload.length >= 9
+              ? new DataView(
+                  decoded.payload.buffer,
+                  decoded.payload.byteOffset,
+                  decoded.payload.byteLength,
+                ).getUint32(5, true)
+              : 0;
           this.emitMessage(
             encodeSysExFrame(MsgType.ACK, decoded.seq, new Uint8Array([decoded.msgType])),
           );
@@ -110,6 +167,13 @@ export class MockTransport implements TransportAdapter {
         }
         case MsgType.NAM_UPLOAD_CHUNK: {
           this.deviceState.namChunksReceived += 1;
+          this.deviceState.namReceivedBytes += Math.max(0, decoded.payload.length - 2);
+          if (
+            this.deviceState.namExpectedBytes > 0 &&
+            this.deviceState.namReceivedBytes >= this.deviceState.namExpectedBytes
+          ) {
+            this.deviceState.namTransferComplete = true;
+          }
           this.emitMessage(
             encodeSysExFrame(MsgType.ACK, decoded.seq, new Uint8Array([decoded.msgType])),
           );
@@ -117,6 +181,16 @@ export class MockTransport implements TransportAdapter {
         }
         case MsgType.IR_UPLOAD_META: {
           this.deviceState.irChunksReceived = 0;
+          this.deviceState.irReceivedBytes = 0;
+          this.deviceState.irTransferComplete = false;
+          this.deviceState.irExpectedBytes =
+            decoded.payload.length >= 12
+              ? new DataView(
+                  decoded.payload.buffer,
+                  decoded.payload.byteOffset,
+                  decoded.payload.byteLength,
+                ).getUint32(8, true)
+              : 0;
           this.emitMessage(
             encodeSysExFrame(MsgType.ACK, decoded.seq, new Uint8Array([decoded.msgType])),
           );
@@ -124,6 +198,13 @@ export class MockTransport implements TransportAdapter {
         }
         case MsgType.IR_UPLOAD_CHUNK: {
           this.deviceState.irChunksReceived += 1;
+          this.deviceState.irReceivedBytes += Math.max(0, decoded.payload.length - 2);
+          if (
+            this.deviceState.irExpectedBytes > 0 &&
+            this.deviceState.irReceivedBytes >= this.deviceState.irExpectedBytes
+          ) {
+            this.deviceState.irTransferComplete = true;
+          }
           this.emitMessage(
             encodeSysExFrame(MsgType.ACK, decoded.seq, new Uint8Array([decoded.msgType])),
           );

@@ -4,10 +4,16 @@
 
 ## Estado Atual
 - **Fase ativa:** Fase 2.5 — Editor Web (Substituto do M-EFCS)
-- **Última demanda concluída:** `WEB-02` (transporte WebMIDI/WebSerial + fallback Mock, sync de cenas/cadeia com debounce e fluxo Tone3000)
-- **Bloqueios abertos:** Portão `[HITL]` `HW-02` adiado aguardando fotos da PCB; aguardando comando para `WEB-03`
+- **Última demanda concluída:** `WEB-03` (presets JSON + SysEx round-trip, renomeação/reset de cenas, confirmação Tone3000 e diagnóstico SysEx)
+- **Bloqueios abertos:** Portão `[HITL]` `HW-02` adiado aguardando fotos da PCB; aguardando conferência humana da Fase 2.5 (`WEB-01..WEB-03`)
 
 ## Log de Iterações
+### [2026-12-08] `WEB-03` — Iteração 1/6
+- **Hipótese / Ação:** Evoluído `web-editor/` mantendo `core-dsp/` e `fw-mk300/` intactos: criado `src/model/presetSerializer.ts` (`exportPresetJson`/`importPresetJson` com validação de 16 slots, split A/B e 4 cenas), adicionados `renameScene`/`resetScene` em `src/model/chainState.ts`, `PRESET_DUMP_REQ`/`PRESET_DUMP_DATA` em `src/protocol/messages.ts`, confirmação de transferência `.nam`/`.wav` e round-trip de preset em `src/transport/MockTransport.ts`, e UI integrada em `src/main.ts` + `src/styles.css` (Export/Import/Pull/Push, renomear/resetar cenas, seleção de porta MIDI, painel de diagnóstico SysEx com contador de erros CRC/timeout e responsividade `@media (max-width: 960px)`).
+- **Comando de verificação:** `cd web-editor && npm run test && npm run build`
+- **Resultado:** PASS (`exit 0`; `vitest run`: 4 arquivos, 28/28 testes PASS em 455 ms; `tsc --noEmit && vite build`: `dist/index.html` 0.41 kB, CSS 11.60 kB, JS 82.28 kB em 281 ms).
+- **Próximo passo:** **PARAR** para conferência humana da demanda `WEB-03`.
+
 ### [2026-12-08] `WEB-02` — Iteração 2/6
 - **Hipótese / Ação:** Reforçado `WebMidiTransport` (`src/transport/WebMidiTransport.ts`) com `listPorts()`, `selectPorts()` e remontagem de SysEx fragmentado (`0xF0..0xF7`), e ampliados os testes unitários em `tests/web02_sync_and_transport.test.ts` cobrindo envio/recepção SysEx 7-bit + CRC-16/CCITT-FALSE em `WebMidiTransport` e `WebSerialTransport` (incluindo frames fragmentados), fallback para `MockTransport` quando sem dispositivo, rejeição de `.nam` > 16.384 pesos, resample IR `44.1 kHz -> 48 kHz` e debounce `LiveParamScheduler`. `core-dsp/` e `fw-mk300/` intactos.
 - **Comando de verificação:** `cd web-editor && npm run test && npm run build`

@@ -233,3 +233,34 @@ export function captureBaseParams(
   }
   return out;
 }
+
+export function renameScene(
+  scenes: SceneSnapshot[],
+  sceneIndex: number,
+  name: string,
+): SceneSnapshot[] {
+  const trimmed = name.trim().slice(0, 24);
+  if (!trimmed) return scenes;
+  return scenes.map((sc, idx) => (idx === sceneIndex ? { ...sc, name: trimmed } : sc));
+}
+
+export function resetScene(
+  scenes: SceneSnapshot[],
+  sceneIndex: number,
+  slots: SlotState[],
+): SceneSnapshot[] {
+  const defaultNames = ['Clean', 'Sub Groove', 'Synth Lead', 'Heavy Drive'];
+  return scenes.map((sc, idx) => {
+    if (idx !== sceneIndex) return sc;
+    const bypassedBySlotId: Record<string, boolean> = {};
+    for (const s of slots) {
+      bypassedBySlotId[s.id] = s.type !== 'empty' && s.type !== 'split' && s.type !== 'merge' ? false : s.bypassed;
+    }
+    return {
+      index: idx,
+      name: defaultNames[idx] ?? `Scene ${idx + 1}`,
+      bypassedBySlotId,
+      paramOverrides: {},
+    };
+  });
+}
