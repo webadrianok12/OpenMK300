@@ -34,4 +34,4 @@ Legenda: `[ ]` Pendente | `[~]` Em andamento | `[x]` Concluída | `[!]` Bloquead
 - [x] `FW-02` Integração do motor `core-dsp/` (`48000 Hz`, `f32`, blocos de 32/64 amostras, cadeia de 16 slots + split/merge A/B) ao subsistema de áudio do `AC792N` + auditoria de orçamento SRAM/SDRAM e ciclos CPU
 - [x] `FW-03` Parser e despachante do protocolo SysEx 7-bit + CRC-16/CCITT-FALSE (`0xF0 0x7D 0x4D 0x4B ... 0xF7`) sobre USB-MIDI (`Sinco-Midi`) / WebSerial (`PARAM_SET_LIVE`, `CHAIN_SYNC`, 4 cenas e `TUNER_TELEMETRY`)
 - [x] `FW-04` Persistência em Flash (`VM`/`USR`) de presets, 4 cenas, configurações globais (`GLOB`) e carregamento em blocos de modelos `.nam` (`.mknam` <= 64 KB) e `.wav` IR (<= 2048 amostras)
-- [ ] `FW-05` **[HITL]** Validação final de imagem `.fwsc` e plano de teste/gravação segura (bloqueio obrigatório: **NUNCA** flashar na pedaleira sem confirmação humana explícita)
+- [x] `FW-05` **[HITL]** (concluída como validação offline + plano; gravação física `NO-GO` aguardando decisão humana) Validação final de imagem `.fwsc` e plano de teste/gravação segura (bloqueio obrigatório: **NUNCA** flashar na pedaleira sem confirmação humana explícita)

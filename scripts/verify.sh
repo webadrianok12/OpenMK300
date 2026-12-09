@@ -103,6 +103,35 @@ if [[ "$DEMAND" == "FW-04" ]]; then
   exit 0
 fi
 
+# Para FW-05 [HITL], valida imagem .fwsc/.ufw OFFLINE + suite completa. NUNCA grava na MK-300.
+if [[ "$DEMAND" == "FW-05" ]]; then
+  echo "[FW-05] Build limpo pi32v2 + auditoria nm/FPU/footprint + empacotamento (offline)..."
+  make -C fw-mk300 clean verify
+  echo "[FW-05] Validacao estrutural independente da imagem (.fwsc/.ufw, CRCs, particoes, ELF)..."
+  "$PYTHON_BIN" fw-mk300/tools/validate_image.py \
+    --fwsc out/fw-mk300/mk300_custom.fwsc --ufw out/fw-mk300/mk300_custom.ufw \
+    --app-bin out/fw-mk300/app.bin --elf out/fw-mk300/mk300_fw.elf --json out/fw05_image_report.json
+  test -s docs/FW_FLASH_PLAN.md || { echo "FAIL: docs/FW_FLASH_PLAN.md ausente"; exit 1; }
+  shopt -s nullglob
+  CORE_SRCS=(core-dsp/src/*.c)
+  shopt -u nullglob
+  FWSRC=(fw-mk300/src/fw_sysex.c fw-mk300/src/fw_transport.c fw-mk300/src/fw_control.c fw-mk300/src/fw_audio.c fw-mk300/src/fw_flash.c fw-mk300/src/fw_store.c fw-mk300/src/fw_upload.c)
+  for t in test_fw_protocol test_fw_storage; do
+    echo "[FW-05] Testes fw-mk300: $t"
+    gcc -std=c99 -O2 -Wdouble-promotion -Wall -Wextra -Werror -Ifw-mk300/include -Icore-dsp/include \
+      "fw-mk300/tests/$t.c" "${FWSRC[@]}" "${CORE_SRCS[@]}" -lm -o "out/$t"
+    timeout 120 "./out/$t"
+  done
+  echo "[FW-05] Testes core-dsp..."
+  gcc -std=c99 -O2 -Wdouble-promotion -Wall -Wextra -Werror -Icore-dsp/include \
+    core-dsp/tests/test_core_dsp.c "${CORE_SRCS[@]}" -o out/test_core_dsp
+  timeout 120 ./out/test_core_dsp
+  echo "[FW-05] Testes web-editor (vitest)..."
+  (cd web-editor && timeout 300 npx vitest run)
+  echo "=== PASS: FW-05 (validacao offline; NENHUMA gravacao realizada; gravacao fisica = NO-GO ate decisao humana) ==="
+  exit 0
+fi
+
 # 2. Auditoria estatica e cross-compile pi32v2 (C99 freestanding, zero double/alloc/soft-float)
 echo "[2/5] Auditando invariantes C99 freestanding / pi32v2 em core-dsp/..."
 if [[ ! -d "core-dsp/src" || ! -d "core-dsp/include" ]]; then

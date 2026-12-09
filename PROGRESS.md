@@ -4,8 +4,8 @@
 
 ## Estado Atual
 - **Fase ativa:** Fase 3 — Firmware Customizado MK-300 (`fw-mk300/`)
-- **Última demanda concluída:** `FW-04` (persistência Flash `VM`/`USR` abstrata com CRC-16 e A/B, presets/4 cenas/`GLOB`, recebimento META/CHUNK de `.mknam` e IR)
-- **Bloqueios abertos:** Aguardando autorização explícita para iniciar `FW-05` `[HITL]` (backend físico de Flash/SFC segue sem evidência — não implementado); portão `[HITL]` `UI-01` e conferência humana de `WEB-01..WEB-03` pendentes
+- **Última demanda concluída:** `FW-05` [HITL] (validação offline + plano de gravação; gravação física = `NO-GO`). Anterior `FW-04` (persistência Flash `VM`/`USR` abstrata com CRC-16 e A/B, presets/4 cenas/`GLOB`, recebimento META/CHUNK de `.mknam` e IR)
+- **Bloqueios abertos:** **Aguardando decisão humana** antes de QUALQUER gravação na MK-300 (ver `docs/FW_FLASH_PLAN.md` §6): bootloader/`PRCT` ausente na imagem custom, startup/drivers sem evidência, backend Flash/SFC e USB-MIDI não implementados, `.mknam` × editor web (f32 cru), recuperação (DFU/programador SPI) não confirmada; portão `[HITL]` `UI-01` e conferência humana de `WEB-01..WEB-03` pendentes
 
 ## Log de Iterações
 ### [2026-12-08] `FW-03` — Iteração 1/6
