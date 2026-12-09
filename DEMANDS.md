@@ -21,7 +21,7 @@ Legenda: `[ ]` Pendente | `[~]` Em andamento | `[x]` Concluída | `[!]` Bloquead
 - [x] `DSP-09` **[HITL]** Bloco `AmpNAM` (inferência `.nam` Lite / Feather / Nano do Tone3000 em kernel C99 puro, `f32`, zero `malloc`, zero `Eigen`, compatível com WaveNet / LSTM Lite/Nano, carregando pesos convertidos em array/binário compacto para teste no `pc-harness`)
 - [x] `DSP-10` Bloco `Tuner` (afinador cromático de alta precisão para contrabaixo usando YIN / MPM em C99 puro, faixa 28 Hz a 1000 Hz, precisão < ±1 cent no E1 41.2 Hz e B0 30.8 Hz, retorno de nota + desvio em *cents* + confiança, modo `Mute / Bypass` e calibração `A4` 432..445 Hz)
 - [x] `DSP-11` Modo live em tempo real no `pc-harness` (48 kHz / 64 samples) com seleção de cadeia (`Gate -> Comp -> SubOctaver`) e troca de parâmetros via terminal
-- [ ] `UI-01` **[HITL]** Protótipo de interface estilo **Darkglass Anagram** (visão pedalboard + zoom realista do pedal com 3 knobs alinhados aos 3 Dials físicos) em simulador LVGL/SDL2 no PC
+- [~] `UI-01` **[HITL]** Especificação (`docs/UI_ANAGRAM.md`) e base C99 *freestanding* da UI minimalista estilo **Anagram** (`fw-mk300/include/fw_ui.h`, `fw-mk300/src/fw_ui.c`): tema escuro de alto contraste, apenas blocos presentes na cadeia (incluindo divisão `A/B`), estado ativo vs. bypass, Preset + Cena (`1`..`4`), zero indicador de volume na tela, `TUNER_TELEMETRY` sob demanda e backend `FwUiDisplayOps`/`FwUiInputEvent` desacoplado sem pinos/controlador LCD não confirmados (aguardando validação `[HITL]` / confirmação física)
 
 ## Fase 2.5 — Editor Web (Substituto do M-EFCS)
 - [x] `WEB-01` Bootstrap `web-editor/` + protocolo binário/SysEx 7-bit com CRC-16 + `MockTransport` (Spec: `specs/SPEC_WEB_EDITOR.md`)

@@ -3,11 +3,16 @@
 > Mantenha este arquivo enxuto e factual. Registre apenas decisões, métricas reais e bloqueios para evitar context-rot entre sessões.
 
 ## Estado Atual
-- **Fase ativa:** Fase 3 — Firmware Customizado MK-300 (`fw-mk300/`)
-- **Última demanda concluída:** `FW-10` **[HITL]** (auditoria final integrada offline aprovada em `./scripts/verify.sh FW-10` cobrindo `fw-mk300`, `core-dsp` e `web-editor`, com `0x000000–0x005FFF` preservado byte a byte e prontidão física mantida em `NO-GO` aguardando decisão humana explícita)
-- **Bloqueios abertos:** **Gravação física `NO-GO`** (sem confirmação humana explícita e sem abrir a carcaça): drivers físicos de hardware real pendentes (registradores/bitfields de `ALNK`/`AUDIO_ADC`/`AUDIO_DAC`/DMA, `SFC` e endpoints/registradores físicos `USB-MIDI`, além de confirmação de codec/pinos/JEDEC ID e risco de *brick*); portão `[HITL]` `UI-01` e conferência humana de `WEB-01..WEB-03` pendentes
+- **Fase ativa:** Fase 3 — Firmware Customizado MK-300 (`fw-mk300/`) — Base UI Anagram (`UI-01` em andamento)
+- **Última demanda concluída:** `FW-10` **[HITL]** (auditoria final integrada offline aprovada em `./scripts/verify.sh FW-10`; base inicial de `UI-01` adicionada e validada em `./scripts/verify.sh UI-01` + `./scripts/verify.sh FW-10`, mantendo `0x000000–0x005FFF` preservado e gravação física em `NO-GO`)
+- **Bloqueios abertos:** **Gravação física `NO-GO`** (sem confirmação humana explícita e sem abrir a carcaça): drivers físicos de hardware real pendentes (registradores/bitfields de `ALNK`/`AUDIO_ADC`/`AUDIO_DAC`/DMA, `SFC`, `USB-MIDI`, controlador/resolução LCD e pinout `IO_PORT*` para display/botões/dials); portão `[HITL]` `UI-01` e conferência humana de `WEB-01..WEB-03` pendentes
 
 ## Log de Iterações
+### [2026-12-08] `UI-01` [HITL] — Iteração 1/6
+- **Hipótese / Ação:** Documentada a especificação da UI embarcada minimalista estilo Anagram em `docs/UI_ANAGRAM.md` e implementada a base C99 *freestanding* (`pi32v2 -mcpu=r3`) em `fw-mk300/include/fw_ui.h` e `fw-mk300/src/fw_ui.c`, integrada ao `fw_main()` em `fw-mk300/src/main.c` e testada em `fw-mk300/tests/test_fw_ui.c` + alvo `UI-01` em `scripts/verify.sh`: (1) paleta escura de alto contraste para palco; (2) exibição apenas de slots não vazios (`type != DSP_SLOT_EMPTY`) com suporte a divisão `A/B`, destaque ativo vs. bypass (`fw_control_set_slot_bypass`), Preset e Cena `1..4`; (3) zero indicador de volume na tela (`show_volume_indicator = false`, volume pós-cadeia exclusivo do pedal de expressão); (4) `TUNER_TELEMETRY` isolado em `FW_UI_VIEW_TUNER` sob demanda; (5) backend de display (`FwUiDisplayOps`) e eventos (`FwUiInputEvent`) totalmente desacoplados sem assumir controlador LCD, resolução fixa ou pinos `IO_PORT*`. `core-dsp/` intacto; nenhuma gravação em hardware.
+- **Comando de verificação:** `./scripts/verify.sh UI-01` e `./scripts/verify.sh FW-10`
+- **Resultado:** PASS (`UI-01`: `app.bin` `52.320 B` / `1.302.240 B` [`4.02%`], `crc=0xe74b`, `.fwsc` `78.868 B` `sha256=f40258ba…`, SDRAM `3.367.512 B` / `8.388.320 B` [`40.15%`], `nm` 0 símbolos proibidos/indefinidos, FPU HW `(f)` ativa, `test_fw_ui` PASS; `FW-10` e `web-editor` `vitest` + `tsc/vite` PASS; readiness física = `NO-GO`).
+- **Próximo passo:** **PARAR no portão `[HITL]` (`UI-01`)** aguardando validação humana (e futura confirmação de controlador LCD / pinout ou simulador SDL2), sem gravar/flashar na MK-300.
 ### [2026-12-08] `FW-10` [HITL] — Iteração 1/6
 - **Hipótese / Ação:** Adicionado o alvo `FW-10` em `scripts/verify.sh` para executar a auditoria final integrada *offline* (`fw-mk300` + `core-dsp` + `web-editor`) sem qualquer acesso físico/USB/serial/SPI à MK-300. Consolidada a matriz de prontidão e decisão `HITL` mantendo `NO-GO` para gravação física. `core-dsp/` intacto.
 - **Comando de verificação:** `./scripts/verify.sh FW-10`

@@ -5,6 +5,7 @@
 #include "fw_sfc.h"
 #include "fw_store.h"
 #include "fw_transport.h"
+#include "fw_ui.h"
 #include "fw_upload.h"
 #include "fw_usb_midi.h"
 
@@ -46,6 +47,7 @@ void fw_main(void) {
         fw_transport_register(&usb_midi_ops);
     }
     fw_control_init();
+    fw_ui_init();
     fw_upload_init();
     /* Sem backend de Flash registrado (driver SFC pendente de evidencia): padroes seguros. */
     (void)fw_store_restore_boot();

@@ -216,6 +216,23 @@ if [[ "$DEMAND" == "FW-09" ]]; then
   exit 0
 fi
 
+# Para UI-01, valida especificacao/base C99 freestanding da UI minimalista Anagram em fw-mk300/.
+if [[ "$DEMAND" == "UI-01" ]]; then
+  test -s docs/UI_ANAGRAM.md || { echo "FAIL: docs/UI_ANAGRAM.md ausente"; exit 1; }
+  echo "[UI-01] Build pi32v2 + auditoria nm/FPU/footprint (fw-mk300 com fw_ui)..."
+  make -C fw-mk300 clean verify
+  shopt -s nullglob
+  CORE_SRCS=(core-dsp/src/*.c)
+  shopt -u nullglob
+  FWSRC=(fw-mk300/src/fw_sysex.c fw-mk300/src/fw_transport.c fw-mk300/src/fw_usb_midi.c fw-mk300/src/fw_control.c fw-mk300/src/fw_audio.c fw-mk300/src/fw_flash.c fw-mk300/src/fw_hal.c fw-mk300/src/fw_sfc.c fw-mk300/src/fw_store.c fw-mk300/src/fw_upload.c fw-mk300/src/fw_ui.c)
+  echo "[UI-01] Executando suite unitaria test_fw_ui..."
+  gcc -std=c99 -O2 -Wdouble-promotion -Wall -Wextra -Werror -Ifw-mk300/include -Icore-dsp/include \
+    fw-mk300/tests/test_fw_ui.c "${FWSRC[@]}" "${CORE_SRCS[@]}" -lm -o out/test_fw_ui
+  timeout 120 ./out/test_fw_ui
+  echo "=== PASS: UI-01 (base C99 freestanding Anagram + backend isolado; gravacao fisica = NO-GO) ==="
+  exit 0
+fi
+
 # Para FW-10 [HITL], auditoria final integrada (fw-mk300 + core-dsp + web-editor). NUNCA grava na MK-300.
 if [[ "$DEMAND" == "FW-10" ]]; then
   echo "[FW-10] 1/5 Build limpo pi32v2 + auditoria nm/FPU/footprint + preservacao de boot oficial (0x000000-0x005FFF)..."
@@ -231,11 +248,11 @@ if [[ "$DEMAND" == "FW-10" ]]; then
   shopt -s nullglob
   CORE_SRCS=(core-dsp/src/*.c)
   shopt -u nullglob
-  FWSRC=(fw-mk300/src/fw_sysex.c fw-mk300/src/fw_transport.c fw-mk300/src/fw_usb_midi.c fw-mk300/src/fw_control.c fw-mk300/src/fw_audio.c fw-mk300/src/fw_flash.c fw-mk300/src/fw_hal.c fw-mk300/src/fw_sfc.c fw-mk300/src/fw_store.c fw-mk300/src/fw_upload.c)
+  FWSRC=(fw-mk300/src/fw_sysex.c fw-mk300/src/fw_transport.c fw-mk300/src/fw_usb_midi.c fw-mk300/src/fw_control.c fw-mk300/src/fw_audio.c fw-mk300/src/fw_flash.c fw-mk300/src/fw_hal.c fw-mk300/src/fw_sfc.c fw-mk300/src/fw_store.c fw-mk300/src/fw_upload.c fw-mk300/src/fw_ui.c)
   gcc -std=c99 -O2 -Wdouble-promotion -Wall -Wextra -Werror -Ifw-mk300/include -Icore-dsp/include \
     fw-mk300/tests/test_fw_usb_midi.c fw-mk300/src/main.c "${FWSRC[@]}" "${CORE_SRCS[@]}" -lm -o out/test_fw_usb_midi
   timeout 120 ./out/test_fw_usb_midi
-  for t in test_fw_audio test_fw_storage test_fw_protocol; do
+  for t in test_fw_audio test_fw_storage test_fw_protocol test_fw_ui; do
     gcc -std=c99 -O2 -Wdouble-promotion -Wall -Wextra -Werror -Ifw-mk300/include -Icore-dsp/include \
       "fw-mk300/tests/$t.c" "${FWSRC[@]}" "${CORE_SRCS[@]}" -lm -o "out/$t"
     timeout 120 "./out/$t"
